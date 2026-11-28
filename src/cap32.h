@@ -451,6 +451,17 @@ void ga_init_banking(t_MemBankConfig& membank_config, unsigned char RAM_bank);
 bool driveAltered();
 void emulator_reset();
 int  emulator_init();
+extern bool g_showSettingsRequested;
+// Commands chosen in the settings window; they run in the emulator loop after the window closed
+extern int g_pendingEmuKey;   // a CAP32_* key code, handled exactly as if its function key was pressed
+extern int g_pendingCommand;  // one of GuiCommand
+enum GuiCommand {
+   GCMD_NONE = 0, GCMD_LOAD_A, GCMD_LOAD_B, GCMD_LOAD_TAPE, GCMD_LOAD_SNAP, GCMD_LOAD_CART,
+   GCMD_SAVE_A, GCMD_SAVE_B, GCMD_SAVE_SNAP, GCMD_MEMTOOL, GCMD_ABOUT, GCMD_QUIT
+};
+extern int g_settingsPage;
+extern std::string g_cartToLoad; // cartridge chosen in the settings window, loaded after OK // set by the menu: open the settings window after the menu closes
+void showSettings();
 int  video_set_palette();
 void init_joystick_emulation();
 void update_cpc_speed();

@@ -5,7 +5,6 @@
 #include <string>
 #include "std_ex.h"
 #include "CapriceMenu.h"
-#include "CapriceOptions.h"
 #include "CapriceLoadSave.h"
 #include "CapriceMemoryTool.h"
 #include "CapriceAbout.h"
@@ -16,13 +15,28 @@ extern t_CPC CPC;
 
 namespace wGui {
 
-CapriceMenu::CapriceMenu(const CRect& WindowRect, CWindow* pParent, SDL_Surface* screen, CFontEngine* pFontEngine) :
+CapriceMenu::CapriceMenu(const CRect& WindowRect, CWindow* pParent, SDL_Surface* screen, CFontEngine* pFontEngine, MenuItem initial) :
   CFrame(WindowRect, pParent, pFontEngine, "Caprice32 - Menu", false), m_pScreenSurface(screen)
 {
   Application().MessageServer()->RegisterMessageClient(this, CMessage::CTRL_MESSAGEBOXRETURN);
   SetModal(true);
+  if (initial != MenuItem::NONE) {
+    SetTitleBarHeight(0);
+    if (initial == MenuItem::MEMORY_TOOL) {
+      new CapriceMemoryTool(CRect(ViewToClient(CPoint(m_pScreenSurface->w /2 - 165, m_pScreenSurface->h /2 - 140)), 330, 270), this, nullptr);
+    } else if (initial == MenuItem::ABOUT) {
+      int about_width(220), about_height(260);
+      new CapriceAbout(CRect(ViewToClient(CPoint((m_pScreenSurface->w - about_width)/2, (m_pScreenSurface->h - about_height)/2)), about_width, about_height), this, nullptr);
+    }
+    return;
+  }
   std::map<MenuItem, std::string> buttons = {
-    { MenuItem::OPTIONS, "Options" },
+    { MenuItem::GENERAL, "General" },
+    { MenuItem::DISPLAY, "Display" },
+    { MenuItem::SOUND, "Sound" },
+    { MenuItem::MEMORY, "Memory" },
+    { MenuItem::INPUT, "Input" },
+    { MenuItem::OTHER, "Other" },
     { MenuItem::LOAD_SAVE, "Load / Save" },
     { MenuItem::MEMORY_TOOL, "Memory tool" },
     { MenuItem::RESET, "Reset (F5)" },
@@ -30,7 +44,7 @@ CapriceMenu::CapriceMenu(const CRect& WindowRect, CWindow* pParent, SDL_Surface*
     { MenuItem::RESUME, "Resume" },
     { MenuItem::QUIT, "Quit (F10)" }
   };
-  CPoint button_space = CPoint(0, 30);
+  CPoint button_space = CPoint(0, 24);
   CRect button_rect(CPoint(20, 10), 100, 20);
 
   for(auto& b : buttons) {
@@ -89,9 +103,29 @@ bool CapriceMenu::HandleMessage(CMessage* pMessage)
                 }
               }
               break;
+            case SDLK_g:
+              bHandled = true;
+              selected = MenuItem::GENERAL;
+              break;
+            case SDLK_d:
+              bHandled = true;
+              selected = MenuItem::DISPLAY;
+              break;
+            case SDLK_s:
+              bHandled = true;
+              selected = MenuItem::SOUND;
+              break;
+            case SDLK_e:
+              bHandled = true;
+              selected = MenuItem::MEMORY;
+              break;
+            case SDLK_i:
+              bHandled = true;
+              selected = MenuItem::INPUT;
+              break;
             case SDLK_o:
               bHandled = true;
-              selected = MenuItem::OPTIONS;
+              selected = MenuItem::OTHER;
               break;
             case SDLK_l:
               bHandled = true;
@@ -142,9 +176,17 @@ bool CapriceMenu::HandleMessage(CMessage* pMessage)
       bHandled = CFrame::HandleMessage(pMessage);
   }
   switch (selected) {
-    case MenuItem::OPTIONS:
+    case MenuItem::GENERAL:
+    case MenuItem::DISPLAY:
+    case MenuItem::SOUND:
+    case MenuItem::MEMORY:
+    case MenuItem::INPUT:
+    case MenuItem::OTHER:
       {
-        /*CapriceOptions* pOptionsBox = */new CapriceOptions(CRect(ViewToClient(CPoint(m_pScreenSurface->w /2 - 165, m_pScreenSurface->h /2 - 127)), 330, 260), this, nullptr);
+        // WinAPE-style settings window (own window), opened once the menu is closed
+        g_settingsPage = (int)selected - (int)MenuItem::GENERAL;
+        g_showSettingsRequested = true;
+        CloseFrame();
         break;
       }
     case MenuItem::LOAD_SAVE:

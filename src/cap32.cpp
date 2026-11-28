@@ -21,6 +21,7 @@
 #include <sstream>
 #include <chrono>
 #include <string>
+#include <functional>
 #include <thread>
 #include <filesystem>
 
@@ -31,6 +32,7 @@
 #include "appicon.h"
 #include "crtc.h"
 #include "devtools.h"
+#include "CapriceSettings.h"
 #include "charmode.h"
 #include "m4.h"
 #include "printer_sound.h"
@@ -2211,13 +2213,146 @@ void showVKeyboard()
    cleanupShowUI(guiBackSurface);
 }
 
-void showGui()
+int g_settingsPage = 0;
+int g_pendingEmuKey = 0;
+int g_pendingCommand = 0;
+std::string g_cartToLoad;
+bool g_showSettingsRequested = false;
+
+// Applies what the settings window changed (same logic as the old options dialog)
+static void applySettingsChanges(const t_CPC& old)
+{
+   bool reinit = CPC.model != old.model || CPC.ram_size != old.ram_size ||
+                 CPC.keyboard != old.keyboard || CPC.kbd_layout != old.kbd_layout;
+   for (int i = 0; i < 16; i++) {
+      if (CPC.rom_file[i] != old.rom_file[i]) reinit = true;
+   }
+   if (CPC.mf2 != old.mf2 || CPC.rom_mf2 != old.rom_mf2 || CPC.m4 != old.m4 || CPC.m4_rom != old.m4_rom || CPC.m4_root != old.m4_root) reinit = true;
+   if (reinit) emulator_init();
+   if (!g_cartToLoad.empty()) {
+      if (CPC.model == 3) {
+         CPC.cartridge.file = g_cartToLoad;
+         file_load(CPC.cartridge);
+         filedialog_set_dir("cart", g_cartToLoad);
+         emulator_reset();
+      } else {
+         set_osd_message("Cartridges need the CPC 6128+ model");
+      }
+      g_cartToLoad.clear();
+   }
+   if (CPC.scr_tube != old.scr_tube || CPC.scr_intensity != old.scr_intensity) video_set_palette();
+   if (CPC.speed != old.speed || CPC.limit_speed != old.limit_speed) update_cpc_speed();
+   if (CPC.printer != old.printer || CPC.printer_pdf != old.printer_pdf ||
+       CPC.printer_pdf_model != old.printer_pdf_model || CPC.printer_pdf_paper != old.printer_pdf_paper ||
+       CPC.printer_file != old.printer_file) {
+      printer_stop();
+      if (CPC.printer) printer_start();
+   }
+   if (CPC.net4cpc != old.net4cpc) net4cpc_reset();
+   if (CPC.snd_enabled != old.snd_enabled || CPC.snd_stereo != old.snd_stereo || CPC.snd_bits != old.snd_bits ||
+       CPC.snd_volume != old.snd_volume || CPC.snd_playback_rate != old.snd_playback_rate) {
+      audio_shutdown();
+      if (CPC.snd_enabled) audio_init();
+   }
+   if (CPC.model != old.model || CPC.scr_window != old.scr_window || CPC.scr_style != old.scr_style ||
+       CPC.scr_scale != old.scr_scale || CPC.scr_preserve_aspect_ratio != old.scr_preserve_aspect_ratio) {
+      audio_pause();
+      SDL_Delay(20);
+      video_shutdown();
+      if (video_init()) {
+         LOG_ERROR("Couldn't apply new video settings, reverting to old ones");
+         CPC.scr_style = old.scr_style;
+         CPC.scr_scale = old.scr_scale;
+         video_init();
+      }
+      audio_resume();
+   }
+   if (CPC.joystick_emulation != old.joystick_emulation) CPC.InputMapper->set_joystick_emulation();
+   SDL_SetRelativeMouseMode(SDL_bool(false));
+}
+
+// Settings window (WinAPE-style pages) in its own SDL window
+void showSettings()
+{
+   t_CPC old = CPC;
+   g_cartToLoad.clear();
+   SDL_SetRelativeMouseMode(SDL_bool(false));
+   ShowCursor(true);
+   bool accepted = false, save = false;
+   // The window is built at 2x (geometry and font) on big screens: that is sharper than stretching a small one
+   // Windows/macOS scale windows on high-DPI screens (e.g. 125 %), which blurs everything: ask for the real pixels
+   // and measure the factor f between window units and pixels with a throw-away window.
+   double dpiFactor = 1.0;
+   {
+      SDL_Window* probe = SDL_CreateWindow("", 0, 0, 100, 100, SDL_WINDOW_HIDDEN | SDL_WINDOW_ALLOW_HIGHDPI);
+      SDL_Renderer* pr = probe ? SDL_CreateRenderer(probe, -1, 0) : nullptr;
+      if (pr) {
+         int ow = 0, oh = 0, ww = 0, wh = 0;
+         SDL_GetRendererOutputSize(pr, &ow, &oh);
+         SDL_GetWindowSize(probe, &ww, &wh);
+         if (ww > 0 && ow > ww) dpiFactor = static_cast<double>(ow) / ww;
+      }
+      if (pr) SDL_DestroyRenderer(pr);
+      if (probe) SDL_DestroyWindow(probe);
+   }
+   int sscale = 1;
+   SDL_Rect usable;
+   if (SDL_GetDisplayUsableBounds(0, &usable) == 0) {
+      const double uw = usable.w * dpiFactor, uh = usable.h * dpiFactor;
+      for (int sc = 2; sc <= 3; ++sc) {
+         if (uh >= SETTINGS_HEIGHT * sc + 80 && uw >= SETTINGS_WIDTH * sc + 40) sscale = sc;
+      }
+   }
+   g_settingsScale = sscale;
+   const int pw = SETTINGS_WIDTH * sscale, ph = SETTINGS_HEIGHT * sscale;   // pixels
+   const int lw = static_cast<int>(pw / dpiFactor + 0.5), lh = static_cast<int>(ph / dpiFactor + 0.5);   // window units
+   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+   SDL_Window* window = SDL_CreateWindow("Caprice32 - Settings", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, lw, lh, SDL_WINDOW_SHOWN | SDL_WINDOW_ALLOW_HIGHDPI);
+   appicon_apply(window);
+   SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, -1, 0) : nullptr;
+   if (renderer && dpiFactor > 1.01) SDL_RenderSetLogicalSize(renderer, pw, ph);   // mouse positions are converted to pixels
+   SDL_Surface* surface = renderer ? SDL_CreateRGBSurface(0, pw, ph, renderer_bpp(renderer), 0, 0, 0, 0) : nullptr;
+   SDL_Texture* texture = surface ? SDL_CreateTextureFromSurface(renderer, surface) : nullptr;
+   if (texture) {
+      try {
+         CapriceGui capriceGui(window, /*bInMainView=*/false, 1);
+         capriceGui.Init();
+         capriceGui.SetDefaultFontEngine(capriceGui.GetFontEngine(CPC.resources_path + "/vera_sans.ttf", static_cast<unsigned char>(10 * sscale)));
+         wGui::CapriceSettingsView view(capriceGui, surface, renderer, texture, wGui::CRect(0, 0, pw, ph));
+         view.Frame()->SelectPage(g_settingsPage);
+         capriceGui.Exec();
+         accepted = view.Frame()->Accepted();
+         save = view.Frame()->SaveRequested();
+      } catch (wGui::Wg_Ex_App& e) {
+         std::cout << "Failed displaying the settings: " << e.what() << std::endl;
+      }
+   } else {
+      LOG_ERROR("Failed to create the settings window");
+   }
+   if (texture) SDL_DestroyTexture(texture);
+   if (surface) SDL_FreeSurface(surface);
+   if (renderer) SDL_DestroyRenderer(renderer);
+   if (window) SDL_DestroyWindow(window);
+   if (accepted) {
+      applySettingsChanges(old);
+      if (save) {
+         std::string file = getConfigurationFilename(true);
+         if (!saveConfiguration(CPC, file)) set_osd_message("Couldn't save " + file);
+      }
+   } else {
+      CPC = old;
+   }
+   ShowCursor(false);
+}
+
+// Small dialogs of the emulator window (memory tool, about)
+void showGui(wGui::MenuItem item)
 {
    auto guiBackSurface = prepareShowUI();
    try {
       CapriceGui capriceGui(mainSDLWindow, /*bInMainView=*/true);
       capriceGui.Init();
-      CapriceGuiView capriceGuiView(capriceGui, back_surface, guiBackSurface, CRect(0, 0, back_surface->w, back_surface->h));
+      CapriceGuiView capriceGuiView(capriceGui, back_surface, guiBackSurface, CRect(0, 0, back_surface->w, back_surface->h), item);
       capriceGui.Exec();
       // TODO: Something like that to replace Exec and allow DevTools to be used
       // while Menu is displayed.
@@ -2243,6 +2378,76 @@ void showGui()
       std::cout << "Failed displaying the GUI: " << e.what() << std::endl;
    }
    cleanupShowUI(guiBackSurface);
+}
+
+
+static void loadWithDialog(const char* kind, const char* title, const char* name, const char* patterns, t_slot& slot, std::string& pathVar)
+{
+   bool available = true;
+   std::string file = filedialog_pick(kind, title, name, patterns, available);
+   if (file.empty()) {
+      if (!available) set_osd_message("No file dialog available on this system");
+      return;
+   }
+   slot.file = file;
+   file_load(slot);
+   filedialog_set_dir(kind, file);
+   std::string dir, name2;
+   stringutils::splitPath(file, dir, name2);
+   pathVar = dir;
+}
+
+static void saveWithDialog(const char* kind, const char* title, const char* name, const char* patterns, const std::string& suggestion, std::function<void(const std::string&)> save)
+{
+   bool available = true;
+   std::string file = filedialog_pick(kind, title, name, patterns, available, suggestion, FileDialogMode::SAVE);
+   if (file.empty()) return;
+   save(file);
+   filedialog_set_dir(kind, file);
+}
+
+static void runGuiCommand(int cmd)
+{
+   switch (cmd) {
+      case GCMD_LOAD_A:
+         loadWithDialog("dsk", "Load disk into drive A", "Disk images", "*.dsk;*.DSK;*.zip;*.ZIP", CPC.driveA, CPC.current_dsk_path);
+         break;
+      case GCMD_LOAD_B:
+         loadWithDialog("dsk", "Load disk into drive B", "Disk images", "*.dsk;*.DSK;*.zip;*.ZIP", CPC.driveB, CPC.current_dsk_path);
+         break;
+      case GCMD_LOAD_TAPE:
+         loadWithDialog("tape", "Insert tape", "Tape images", "*.cdt;*.CDT;*.tzx;*.TZX;*.voc;*.VOC;*.zip;*.ZIP", CPC.tape, CPC.current_tape_path);
+         break;
+      case GCMD_LOAD_SNAP:
+         loadWithDialog("snap", "Load snapshot", "Snapshots", "*.sna;*.SNA;*.zip;*.ZIP", CPC.snapshot, CPC.current_snap_path);
+         break;
+      case GCMD_LOAD_CART:
+         if (CPC.model != 3) { set_osd_message("Cartridges need the CPC 6128+ model"); break; }
+         loadWithDialog("cart", "Insert cartridge", "Cartridges", "*.cpr;*.CPR;*.zip;*.ZIP", CPC.cartridge, CPC.current_cart_path);
+         emulator_reset();
+         break;
+      case GCMD_SAVE_A:
+         if (driveA.tracks == 0) { set_osd_message("No disk in drive A"); break; }
+         saveWithDialog("dsk", "Save disk of drive A", "Disk images", "*.dsk", "", [](const std::string& f) { dsk_save(f, &driveA); });
+         break;
+      case GCMD_SAVE_B:
+         if (driveB.tracks == 0) { set_osd_message("No disk in drive B"); break; }
+         saveWithDialog("dsk", "Save disk of drive B", "Disk images", "*.dsk", "", [](const std::string& f) { dsk_save(f, &driveB); });
+         break;
+      case GCMD_SAVE_SNAP:
+         saveWithDialog("snap", "Save snapshot", "Snapshots", "*.sna", "", [](const std::string& f) {
+            if (snapshot_save(f)) set_osd_message("Could not save the snapshot"); else set_osd_message("Snapshot saved"); });
+         break;
+      case GCMD_MEMTOOL:
+         showGui(wGui::MenuItem::MEMORY_TOOL);
+         break;
+      case GCMD_ABOUT:
+         showGui(wGui::MenuItem::ABOUT);
+         break;
+      case GCMD_QUIT:
+         cleanExit(0);
+         break;
+   }
 }
 
 // TODO: Dedupe with the version in CapriceDevTools
@@ -2888,6 +3093,9 @@ int cap32_main (int argc, char **argv)
    }
    parseArguments(argc, argv, slot_list, args);
 
+#ifdef SDL_HINT_WINDOWS_DPI_AWARENESS
+   SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+#endif
    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_TIMER | SDL_INIT_NOPARACHUTE) < 0) { // initialize SDL
       fprintf(stderr, "SDL_Init() failed: %s\n", SDL_GetError());
       exit(-1);
@@ -2982,7 +3190,7 @@ int cap32_main (int argc, char **argv)
                      switch (scancode) {
                         case CAP32_GUI:
                           {
-                            showGui();
+                            showSettings();
                             break;
                           }
 
@@ -3142,6 +3350,8 @@ int cap32_main (int argc, char **argv)
    dword nextMouseReset = 0;
    // Whether this loop of emulation should release the joystick axis for mouse emulation.
    while (true) {
+      if (g_pendingEmuKey) { auto k = g_pendingEmuKey; g_pendingEmuKey = 0; handleEmuKey(static_cast<CPCScancode>(k)); }
+      if (g_pendingCommand) { int c = g_pendingCommand; g_pendingCommand = 0; runGuiCommand(c); }
       // We can only load bin files after the CPC finished the init
       if (!bin_loaded &&
           bin_load_init_events == 0 &&
@@ -3245,7 +3455,7 @@ int cap32_main (int argc, char **argv)
                 if (scancode == 0xff) {
                   if (event.jbutton.button == CPC.joystick_menu_button)
                   {
-                    showGui();
+                    showSettings();
                   }
                   if (event.jbutton.button == CPC.joystick_vkeyboard_button)
                   {
