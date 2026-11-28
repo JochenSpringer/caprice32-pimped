@@ -240,7 +240,8 @@ class t_CPC {
    unsigned int scr_oglscanlines;
    unsigned int scr_led;
    unsigned int scr_fps;
-   unsigned int scr_tube;
+   unsigned int scr_tube;   // 0 colour, 1 green, 2 greyscale
+   unsigned int display_every; // show only every n-th frame (1 = all)
    unsigned int scr_intensity;
    unsigned int scr_remanency;
    unsigned int scr_window;

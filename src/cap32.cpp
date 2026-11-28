@@ -1622,9 +1622,15 @@ int video_set_palette ()
              blue = 255;
          }
 
-         colours[n].r = 0;
-         colours[n].g = green;
-         colours[n].b = blue;
+         if (CPC.scr_tube == 2) { // greyscale monitor
+            colours[n].r = green;
+            colours[n].g = green;
+            colours[n].b = green;
+         } else {
+            colours[n].r = 0;
+            colours[n].g = green;
+            colours[n].b = blue;
+         }
       }
    }
 
@@ -1962,7 +1968,8 @@ void loadConfiguration (t_CPC &CPC, const std::string& configFilename)
    }
    CPC.scr_led = conf.getIntValue("video", "scr_led", 1) & 1;
    CPC.scr_fps = conf.getIntValue("video", "scr_fps", 0) & 1;
-   CPC.scr_tube = conf.getIntValue("video", "scr_tube", 0) & 1;
+   CPC.scr_tube = conf.getIntValue("video", "scr_tube", 0) % 3;
+   CPC.display_every = std::max(1, std::min(9, conf.getIntValue("video", "display_every", 1)));
    CPC.scr_intensity = conf.getIntValue("video", "scr_intensity", 10);
    CPC.scr_remanency = conf.getIntValue("video", "scr_remanency", 0) & 1;
    if ((CPC.scr_intensity < 5) || (CPC.scr_intensity > 15)) {
@@ -2076,6 +2083,7 @@ bool saveConfiguration (t_CPC &CPC, const std::string& configFilename)
    conf.setIntValue("video", "scr_led", CPC.scr_led);
    conf.setIntValue("video", "scr_fps", CPC.scr_fps);
    conf.setIntValue("video", "scr_tube", CPC.scr_tube);
+   conf.setIntValue("video", "display_every", CPC.display_every);
    conf.setIntValue("video", "scr_intensity", CPC.scr_intensity);
    conf.setIntValue("video", "scr_remanency", CPC.scr_remanency);
    conf.setIntValue("video", "scr_window", CPC.scr_window);
@@ -3434,7 +3442,7 @@ int cap32_main (int argc, char **argv)
                print(static_cast<byte *>(back_surface->pixels) + CPC.scr_line_offs, chStr, true); // display the frames per second counter
             }
             asic_draw_sprites();
-            video_display(); // update PC display
+            if (CPC.display_every <= 1 || dwFrameCountOverall % CPC.display_every == 0) video_display(); // update PC display
             if (take_screenshot) {
               dumpScreen();
               take_screenshot = false;
