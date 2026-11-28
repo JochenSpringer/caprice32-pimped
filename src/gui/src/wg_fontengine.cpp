@@ -89,7 +89,7 @@ FT_BitmapGlyphRec* CFontEngine::RenderGlyph(char Char)
 			FT_Bitmap& mono = bg->bitmap;
 			if (mono.pixel_mode == FT_PIXEL_MODE_MONO) {
 				unsigned int w = mono.width, h = mono.rows;
-				unsigned char* grey = static_cast<unsigned char*>(malloc(w * h ? w * h : 1));
+				unsigned char* grey = static_cast<unsigned char*>(malloc((w * h != 0) ? w * h : 1));
 				for (unsigned int row = 0; row < h; ++row) {
 					const unsigned char* src = mono.buffer + static_cast<long>(row) * mono.pitch;
 					for (unsigned int col = 0; col < w; ++col) {

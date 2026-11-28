@@ -184,7 +184,7 @@ bool CapriceMenu::HandleMessage(CMessage* pMessage)
     case MenuItem::OTHER:
       {
         // WinAPE-style settings window (own window), opened once the menu is closed
-        g_settingsPage = (int)selected - (int)MenuItem::GENERAL;
+        g_settingsPage = static_cast<int>(selected) - static_cast<int>(MenuItem::GENERAL);
         g_showSettingsRequested = true;
         CloseFrame();
         break;
