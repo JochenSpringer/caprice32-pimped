@@ -46,6 +46,7 @@ namespace wGui
         CEditBox *m_pFileNameValue;
         CButton  *m_pCancelButton;
         CButton  *m_pLoadSaveButton;
+        CButton  *m_pBrowseButton;
 
       private:
         CapriceLoadSave(const CapriceLoadSave&) = delete;

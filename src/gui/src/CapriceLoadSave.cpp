@@ -3,6 +3,7 @@
 
 #include "CapriceLoadSave.h"
 #include "cap32.h"
+#include "filedialog.h"
 #include "slotshandler.h"
 #include "cartridge.h"
 #include "stringutils.h"
@@ -10,6 +11,7 @@
 #include "wg_messagebox.h"
 
 #include <iostream>
+#include <filesystem>
 #include <sys/types.h>
 #include <dirent.h>
 #include <errno.h>
@@ -105,6 +107,8 @@ CapriceLoadSave::CapriceLoadSave(const CRect& WindowRect, CWindow* pParent, CFon
   m_pCancelButton->SetIsFocusable(true);
   m_pLoadSaveButton = new CButton(  CRect( CPoint(270, 210), 50, 20), this, "Load");
   m_pLoadSaveButton->SetIsFocusable(true);
+  m_pBrowseButton   = new CButton(  CRect( CPoint(270, 150), 50, 20), this, "PC...");
+  m_pBrowseButton->SetIsFocusable(true);
 }
 
 CapriceLoadSave::~CapriceLoadSave() = default;
@@ -123,6 +127,32 @@ bool CapriceLoadSave::HandleMessage(CMessage* pMessage)
           {
             if (pMessage->Source() == m_pCancelButton) {
               CloseFrame();
+              bHandled = true;
+              break;
+            }
+            if (pMessage->Source() == m_pBrowseButton) {
+              // Choose the file in the PC's own file dialog (remembers the last folder per file type)
+              static const char* kinds[] = { "dsk", "dsk", "snap", "tape", "cart" };
+              static const char* names[] = { "Disk", "Disk", "Snapshot", "Tape", "Cartridge" };
+              static const char* patterns[] = { "*.dsk;*.DSK;*.zip;*.ZIP", "*.dsk;*.DSK;*.zip;*.ZIP", "*.sna;*.SNA;*.zip;*.ZIP", "*.cdt;*.CDT;*.voc;*.VOC;*.zip;*.ZIP", "*.cpr;*.CPR;*.zip;*.ZIP" };
+              int type = m_pTypeValue->GetSelectedIndex();
+              if (type < 0 || type > 4) type = 0;
+              bool available = true;
+              const bool load = (m_pActionValue->GetSelectedIndex() == 0);
+              std::string startDir = filedialog_dir(kinds[type], m_pDirectoryValue->GetWindowText());
+              std::string file = filedialog_pick(kinds[type], load ? std::string("Load ") + names[type] : std::string("Save ") + names[type],
+                                                 names[type], patterns[type], available, startDir,
+                                                 load ? FileDialogMode::OPEN : FileDialogMode::SAVE);
+              if (!available) {
+                wGui::CMessageBox *pMessageBox = new wGui::CMessageBox(CRect(CPoint(m_ClientRect.Width() /2 - 125, m_ClientRect.Height() /2 - 30), 250, 60), this, nullptr, "File dialog", "No file dialog found (install zenity)", CMessageBox::BUTTON_OK);
+                pMessageBox->SetModal(true);
+              } else if (!file.empty()) {
+                std::filesystem::path path(file);
+                m_pDirectoryValue->SetWindowText(path.parent_path().string());
+                m_pFileNameValue->SetWindowText(path.filename().string());
+                CMessage doIt(CMessage::CTRL_SINGLELCLICK, this, m_pLoadSaveButton);
+                HandleMessage(&doIt);
+              }
               bHandled = true;
               break;
             }
@@ -146,31 +176,31 @@ bool CapriceLoadSave::HandleMessage(CMessage* pMessage)
                         CPC.driveA.file = filename;
                         file_load(CPC.driveA);
                         actionDone = true;
-                        CPC.current_dsk_path = directory;
+                        CPC.current_dsk_path = directory; filedialog_set_dir("dsk", directory);
                         break;
                       case 1: // Drive B
                         CPC.driveB.file = filename;
                         file_load(CPC.driveB);
                         actionDone = true;
-                        CPC.current_dsk_path = directory;
+                        CPC.current_dsk_path = directory; filedialog_set_dir("dsk", directory);
                         break;
                       case 2: // Snapshot
                         CPC.snapshot.file = filename;
                         file_load(CPC.snapshot);
                         actionDone = true;
-                        CPC.current_snap_path = directory;
+                        CPC.current_snap_path = directory; filedialog_set_dir("snap", directory);
                         break;
                       case 3: // Tape
                         CPC.tape.file = filename;
                         file_load(CPC.tape);
                         actionDone = true;
-                        CPC.current_tape_path = directory;
+                        CPC.current_tape_path = directory; filedialog_set_dir("tape", directory);
                         break;
                       case 4: // Cartridge
                         CPC.cartridge.file = filename;
                         file_load(CPC.cartridge);
                         actionDone = true;
-                        CPC.current_cart_path = directory;
+                        CPC.current_cart_path = directory; filedialog_set_dir("cart", directory);
                         break;
                     }
                     if (m_pTypeValue->GetSelectedIndex() == 4) {

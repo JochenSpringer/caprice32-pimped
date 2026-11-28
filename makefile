@@ -58,7 +58,7 @@ ifeq ($(PLATFORM),windows)
 TARGET = cap32.exe
 TEST_TARGET = test_runner.exe
 COMMON_CFLAGS += -DWINDOWS
-LIBS += -lws2_32
+LIBS += -lws2_32 -lcomdlg32 -lshell32 -lole32
 WINRES = $(OBJDIR)/cap32_res.o
 WINDRES ?= windres
 else

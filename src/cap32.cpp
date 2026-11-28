@@ -27,6 +27,7 @@
 #include "SDL.h"
 
 #include "cap32.h"
+#include "filedialog.h"
 #include "appicon.h"
 #include "crtc.h"
 #include "devtools.h"
@@ -1212,7 +1213,7 @@ int emulator_init ()
          }
          pchRomData = new byte [16384]; // allocate 16K
          memset(pchRomData, 0, 16384); // clear memory
-         std::string romFilename = CPC.rom_path + "/" + rom_file;
+         std::string romFilename = filedialog_resolve(CPC.rom_path, rom_file);
          if ((pfileObject = fopen(romFilename.c_str(), "rb")) != nullptr) { // attempt to open the ROM image
             if(fread(pchRomData, 128, 1, pfileObject) != 1) { // read 128 bytes of ROM data
               fclose(pfileObject);
@@ -1287,7 +1288,7 @@ int emulator_init ()
          pbMF2ROM = new byte [16384]; // allocate the space needed for the Multiface 2: 8K ROM + 8K RAM
          pbMF2ROMbackup = new byte [8192]; // allocate the space needed for the backup of the MF2 ROM
          memset(pbMF2ROM, 0, 16384); // clear memory
-         std::string romFilename = CPC.rom_path + "/" + CPC.rom_mf2;
+         std::string romFilename = filedialog_resolve(CPC.rom_path, CPC.rom_mf2);
          bool MF2error = false;
          if ((pfileObject = fopen(romFilename.c_str(), "rb")) != nullptr) { // attempt to open the ROM image
             if((fread(pbMF2ROMbackup, 8192, 1, pfileObject) != 1) || (memcmp(pbMF2ROMbackup+0x0d32, "MULTIFACE 2", 11) != 0)) { // does it have the required signature?
@@ -1929,6 +1930,11 @@ void loadConfiguration (t_CPC &CPC, const std::string& configFilename)
      CPC.dsk_path = conf.getStringValue("file", "dsk_path", appPath + "/disk/");
    CPC.current_tape_path =
      CPC.tape_path = conf.getStringValue("file", "tape_path", appPath + "/tape/");
+
+   CPC.current_snap_path = filedialog_dir("snap", CPC.current_snap_path);
+   CPC.current_cart_path = filedialog_dir("cart", CPC.current_cart_path);
+   CPC.current_dsk_path = filedialog_dir("dsk", CPC.current_dsk_path);
+   CPC.current_tape_path = filedialog_dir("tape", CPC.current_tape_path);
 
    int iFmt = FIRST_CUSTOM_DISK_FORMAT;
    for (int i = iFmt; i < MAX_DISK_FORMAT; i++) { // loop through all user definable disk formats
