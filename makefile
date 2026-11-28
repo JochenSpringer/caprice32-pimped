@@ -59,6 +59,8 @@ TARGET = cap32.exe
 TEST_TARGET = test_runner.exe
 COMMON_CFLAGS += -DWINDOWS
 LIBS += -lws2_32
+WINRES = $(OBJDIR)/cap32_res.o
+WINDRES ?= windres
 else
 prefix = /usr/local
 TARGET = cap32
@@ -196,8 +198,14 @@ $(HTML_DOC): $(GROFF_DOC)
 cap32.cfg: cap32.cfg.tmpl
 	@sed 's/__SHARE_PATH__.*//' cap32.cfg.tmpl > cap32.cfg
 
-$(TARGET): $(OBJECTS) $(MAIN) cap32.cfg
-	$(CXX) $(LDFLAGS) -o $(TARGET) $(OBJECTS) $(MAIN) $(LIBS)
+ifneq ($(WINRES),)
+$(WINRES): cap32.rc resources/caprice32.ico
+	@mkdir -p $(OBJDIR)
+	$(WINDRES) -O coff -i cap32.rc -o $@
+endif
+
+$(TARGET): $(OBJECTS) $(MAIN) $(WINRES) cap32.cfg
+	$(CXX) $(LDFLAGS) -o $(TARGET) $(OBJECTS) $(MAIN) $(WINRES) $(LIBS)
 
 ifeq ($(PLATFORM),windows)
 

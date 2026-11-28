@@ -32,6 +32,7 @@
 
 #include "video.h"
 #include "cap32.h"
+#include "appicon.h"
 #include "log.h"
 #include "glfuncs.h"
 #ifdef HAVE_GL
@@ -127,6 +128,7 @@ SDL_Surface* direct_init(video_plugin* t, int scale, bool fs)
 {
   SDL_CreateWindowAndRenderer(CPC_VISIBLE_SCR_WIDTH*scale, CPC_VISIBLE_SCR_HEIGHT*scale, (fs?SDL_WINDOW_FULLSCREEN_DESKTOP:SDL_WINDOW_SHOWN), &mainSDLWindow, &renderer);
   if (!mainSDLWindow || !renderer) return nullptr;
+  appicon_apply(mainSDLWindow);
   SDL_SetWindowTitle(mainSDLWindow, "Caprice32 " VERSION_STRING);
   int surface_width, surface_height;
   if (scale > 1) {
@@ -203,6 +205,7 @@ SDL_Surface* glscale_init(video_plugin* t, int scale, bool fs)
   int height = CPC_VISIBLE_SCR_HEIGHT*scale;
   SDL_CreateWindowAndRenderer(width, height, (fs?SDL_WINDOW_FULLSCREEN_DESKTOP:SDL_WINDOW_SHOWN) | SDL_WINDOW_OPENGL, &mainSDLWindow, &renderer);
   if (!mainSDLWindow || !renderer) return nullptr;
+  appicon_apply(mainSDLWindow);
   if (fs) {
     SDL_DisplayMode display;
     SDL_GetCurrentDisplayMode(0, &display);
@@ -560,6 +563,7 @@ SDL_Surface* swscale_init(video_plugin* t, int scale, bool fs)
 {
   SDL_CreateWindowAndRenderer(CPC_VISIBLE_SCR_WIDTH*scale, CPC_VISIBLE_SCR_HEIGHT*scale, (fs?SDL_WINDOW_FULLSCREEN_DESKTOP:SDL_WINDOW_SHOWN), &mainSDLWindow, &renderer);
   if (!mainSDLWindow || !renderer) return nullptr;
+  appicon_apply(mainSDLWindow);
   SDL_SetWindowTitle(mainSDLWindow, "Caprice32 " VERSION_STRING);
   int surface_width, surface_height;
   if (scale < 4) {

@@ -1,4 +1,5 @@
 #include "devtools.h"
+#include "appicon.h"
 
 #include <string>
 #include "log.h"
@@ -11,6 +12,7 @@ bool DevTools::Activate(int scale) {
     // TODO: This position only makes sense for me. Ideally we would probably want to find where current window is, find display size and place
     // the window where there's the most space available. On the other hand, getting display size is not very reliable on multi-screen setups under linux ...
     window = SDL_CreateWindow("Caprice32 - Developers' tools", 100, 100, DEVTOOLS_WIDTH*scale, DEVTOOLS_HEIGHT*scale, SDL_WINDOW_SHOWN);
+    appicon_apply(window);
     renderer = SDL_CreateRenderer(window, -1, 0);
     if (!window || !renderer) { Deactivate(); return false; }
     surface = SDL_CreateRGBSurface(0, DEVTOOLS_WIDTH, DEVTOOLS_HEIGHT, renderer_bpp(renderer), 0, 0, 0, 0);

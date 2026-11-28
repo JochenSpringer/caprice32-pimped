@@ -27,6 +27,7 @@
 #include "SDL.h"
 
 #include "cap32.h"
+#include "appicon.h"
 #include "crtc.h"
 #include "devtools.h"
 #include "disk.h"
