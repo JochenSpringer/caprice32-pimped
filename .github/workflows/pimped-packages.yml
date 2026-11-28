@@ -84,11 +84,16 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Release anlegen
+      - name: Release anlegen oder Pakete anhängen
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Caprice32 (pimped) ${GITHUB_REF_NAME#pimped-}" \
-            --notes "Fertige Pakete: Linux (tar.gz, entpacken und ./cap32 starten) und Windows 64 Bit (ZIP, entpacken und cap32.exe starten). Anleitung: LIESMICH.md."
+          # Wurde das Release schon auf github.com angelegt (Releases > Draft a new release), nur die Pakete anhängen
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Caprice32 (pimped) ${GITHUB_REF_NAME#pimped-}" \
+              --notes "Fertige Pakete: Linux (tar.gz, entpacken und ./cap32 starten) und Windows 64 Bit (ZIP, entpacken und cap32.exe starten). Anleitung: LIESMICH.md."
+          fi
