@@ -72,7 +72,7 @@ void CNavigationBar::SetItemWidth(unsigned int iItemWidth) {
 
 unsigned int CNavigationBar::AddItem(SNavBarItem NavBarItem) {
 	m_Items.push_back(NavBarItem);
-	m_RenderedStrings.emplace_back(m_pFontEngine, NavBarItem.sItemText, CRenderedString::VALIGN_BOTTOM, CRenderedString::HALIGN_CENTER);
+	m_RenderedStrings.emplace_back(m_pFontEngine, NavBarItem.sItemText, CRenderedString::VALIGN_CENTER, CRenderedString::HALIGN_CENTER);
     if (!NavBarItem.sPictureFilename.empty()) {
         m_Bitmaps.push_back(new CBitmapFileResourceHandle(NavBarItem.sPictureFilename));
         // Set transparency color to COLOR_WHITE:
@@ -162,7 +162,7 @@ void CNavigationBar::Draw() const {
 				ItemRect.Grow(-1);
         // '- CPoint(0,1)' is to move the reference point one pixel up (otherwise the lowest pixels of p,g,q,y 
         // etc. are not fully visible.
-				m_RenderedStrings.at(i).Draw(m_pSDLSurface, ItemRect, ItemRect.BottomLeft() - CPoint(0, 1) + CPoint(ItemRect.Width()/2, 0), m_Items[i].ItemColor);
+				m_RenderedStrings.at(i).Draw(m_pSDLSurface, ItemRect, ItemRect.TopLeft() + CPoint(ItemRect.Width()/2, ItemRect.Height()/2), m_Items[i].ItemColor);
         // Draw the picture (if available):
         if (m_Bitmaps.at(i) != nullptr) {
           SDL_Rect DestRect = ItemRect.Move(9, 1).SDLRect();

@@ -49,6 +49,8 @@ CFontEngine::CFontEngine(const std::string& sFontFileName, unsigned char FontSiz
 	{
 		throw(Wg_Ex_FreeType("Unable to create font face.", "CFontEngine::CFontEngine"));
 	}
+	m_bMono = FontSize <= 12;
+	m_iLoadFlags = m_bMono ? (FT_LOAD_TARGET_MONO | FT_LOAD_FORCE_AUTOHINT) : (FT_LOAD_TARGET_LIGHT | FT_LOAD_FORCE_AUTOHINT);
 	if (FT_Set_Char_Size(m_FontFace, 0, FontSize * 64, 0, 0))
 	{
 		throw(Wg_Ex_FreeType("Unable to set character size.", "CFontEngine::CFontEngine"));
@@ -67,7 +69,8 @@ FT_BitmapGlyphRec* CFontEngine::RenderGlyph(char Char)
 	auto glyphIter = m_CachedGlyphMap.find(Char);
 	if (glyphIter == m_CachedGlyphMap.end())
 	{
-		if (FT_Load_Char(m_FontFace, Char, FT_LOAD_DEFAULT))
+		// Hinted, non anti-aliased glyphs: crisp text at small sizes
+		if (FT_Load_Char(m_FontFace, Char, m_iLoadFlags))
 		{
 			throw(Wg_Ex_FreeType("Unable to render glyph.", "CFontEngine::RenderGlyph"));
 		}
@@ -76,9 +79,29 @@ FT_BitmapGlyphRec* CFontEngine::RenderGlyph(char Char)
 		{
 			throw(Wg_Ex_FreeType("Unable to copy glyph.", "CFontEngine::RenderGlyph"));
 		}
-		if (FT_Glyph_To_Bitmap(&glyph, ft_render_mode_normal, nullptr, 1))
+		if (FT_Glyph_To_Bitmap(&glyph, m_bMono ? FT_RENDER_MODE_MONO : FT_RENDER_MODE_NORMAL, nullptr, 1))
 		{
 			throw(Wg_Ex_FreeType("Unable to render glyph.", "CFontEngine::RenderGlyph"));
+		}
+		{
+			// expand the 1 bit per pixel bitmap to 8 bit (0 / 255) as the drawing code expects
+			FT_BitmapGlyph bg = reinterpret_cast<FT_BitmapGlyph>(glyph);
+			FT_Bitmap& mono = bg->bitmap;
+			if (mono.pixel_mode == FT_PIXEL_MODE_MONO) {
+				unsigned int w = mono.width, h = mono.rows;
+				unsigned char* grey = static_cast<unsigned char*>(malloc(w * h ? w * h : 1));
+				for (unsigned int row = 0; row < h; ++row) {
+					const unsigned char* src = mono.buffer + static_cast<long>(row) * mono.pitch;
+					for (unsigned int col = 0; col < w; ++col) {
+						grey[row * w + col] = (src[col >> 3] & (0x80 >> (col & 7))) ? 255 : 0;
+					}
+				}
+				// (the FreeType-owned 1 bit buffer is kept, it is tiny and cached for the whole run)
+				mono.buffer = grey;
+				mono.pitch = static_cast<int>(w);
+				mono.pixel_mode = FT_PIXEL_MODE_GRAY;
+				mono.num_grays = 256;
+			}
 		}
 		glyphIter = m_CachedGlyphMap.insert(std::make_pair(Char, *reinterpret_cast<FT_BitmapGlyph>(glyph))).first;
 	}
@@ -90,7 +113,7 @@ FT_Glyph_Metrics* CFontEngine::GetMetrics(char Char)
 	auto glyphIter = m_CachedMetricsMap.find(Char);
 	if (glyphIter == m_CachedMetricsMap.end())
 	{
-		if (FT_Load_Char(m_FontFace, Char, FT_LOAD_DEFAULT))
+		if (FT_Load_Char(m_FontFace, Char, m_iLoadFlags))
 		{
 			throw(Wg_Ex_FreeType("Unable to render glyph.", "CFontEngine::RenderGlyph"));
 		}

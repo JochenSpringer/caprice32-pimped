@@ -68,6 +68,8 @@ protected:
 	static FT_Library m_FTLibrary;  //!< The FreeType library
 	static bool m_bFTLibraryLoaded;  //!< Indicates if the FreeType library has been loaded
 	FT_Face m_FontFace;  //!< The FreeType font face
+	bool m_bMono = true;  //!< small sizes: hinted bitmap glyphs without anti-aliasing (crisp); big sizes: anti-aliased
+	int m_iLoadFlags = FT_LOAD_TARGET_MONO | FT_LOAD_FORCE_AUTOHINT;
 	std::map<char, FT_BitmapGlyphRec> m_CachedGlyphMap;  //!< A cached map of the rendered glyphs
 	std::map<char, FT_Glyph_Metrics> m_CachedMetricsMap;  //!< A cached map of the glyph metrics
 };
