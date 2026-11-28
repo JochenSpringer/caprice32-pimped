@@ -24,6 +24,7 @@ def get_direct_imports(pe_path: str) -> list[str]:
 # System DLL expected to be available by default on Windows.
 system_dlls = {
   "advapi32.dll",
+  "comdlg32.dll",
   "gdi32.dll",
   "imm32.dll",
   "kernel32.dll",
