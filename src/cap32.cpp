@@ -2883,91 +2883,7 @@ int cap32_main (int argc, char **argv)
 
    iExitCondition = EC_FRAME_COMPLETE;
 
-   dword nextMouseReset = 0;
-   // Whether this loop of emulation should release the joystick axis for mouse emulation.
-   while (true) {
-      // We can only load bin files after the CPC finished the init
-      if (!bin_loaded &&
-          bin_load_init_events == 0 &&
-          nextVirtualEventFrameCount < dwFrameCountOverall) {
-          bin_loaded = true;
-          if (!args.binFile.empty()) bin_load(args.binFile, args.binOffset);
-      }
-
-      if(!virtualKeyboardEvents.empty()
-         && (nextVirtualEventFrameCount < dwFrameCountOverall)
-         && (breakPointsToSkipBeforeProceedingWithVirtualEvents == 0)) {
-
-         auto nextVirtualEvent = &virtualKeyboardEvents.front();
-         SDL_PushEvent(nextVirtualEvent);
-
-         auto keysym = nextVirtualEvent->key.keysym;
-         auto evtype = nextVirtualEvent->key.type;
-         LOG_DEBUG("Inserted virtual event keysym=" << int(keysym.sym) << " (" << evtype << ")");
-
-         CPCScancode scancode = CPC.InputMapper->CPCscancodeFromKeysym(keysym);
-         if (!(scancode & MOD_EMU_KEY)) {
-            LOG_DEBUG("The virtual event is a keypress (not a command), so introduce a pause.");
-            // Setting nextVirtualEventFrameCount below guarantees to
-            // immediately break the loop enclosing this code and wait
-            // at least one frame.
-            nextVirtualEventFrameCount = dwFrameCountOverall
-               + ((evtype == SDL_KEYDOWN || evtype == SDL_KEYUP)?1:0);
-            // The extra delay in case of SDL_KEYDOWN is to keep the
-            // key pressed long enough.  If we don't do this, the CPC
-            // firmware debouncer eats repeated characters.
-         }
-
-         virtualKeyboardEvents.pop_front();
-         if (bin_load_init_events > 0) bin_load_init_events--;
-      }
-
-      if (!devtools.empty()) {
-        devtools.remove_if([](DevTools& d) { return !d.IsActive(); });
-        // Ensure execution is resumed when all devtools are closed
-        if (devtools.empty()) CPC.paused = false;
-        for (auto& devtool : devtools) devtool.PreUpdate();
-        for (auto& devtool : devtools) devtool.PostUpdate();
-      }
-      if (dwFrameCountOverall >= nextMouseReset && CPC.joystick_emulation == JoystickEmulation::Mouse) {
-        // We set release_modifiers = false because otherwise, this somehow break some keys, like | on a french keyboard!
-        applyKeypress(CPC.InputMapper->CPCscancodeFromCPCkey(CPC_J0_RIGHT), keyboard_matrix, false, false);
-        applyKeypress(CPC.InputMapper->CPCscancodeFromCPCkey(CPC_J0_LEFT), keyboard_matrix, false, false);
-        applyKeypress(CPC.InputMapper->CPCscancodeFromCPCkey(CPC_J0_DOWN), keyboard_matrix, false, false);
-        applyKeypress(CPC.InputMapper->CPCscancodeFromCPCkey(CPC_J0_UP), keyboard_matrix, false, false);
-      }
-      while (SDL_PollEvent(&event)) {
-         bool processed = false;
-         if (!devtools.empty()) {
-           devtools.remove_if([](DevTools& d) { return !d.IsActive(); });
-           // Ensure execution is resumed when all devtools are closed
-           if (devtools.empty()) CPC.paused = false;
-           for (auto& devtool : devtools) {
-             if (devtool.PassEvent(event)) {
-               processed = true;
-               break;
-             }
-           }
-         }
-         if (processed) continue;
-         switch (event.type) {
-            case SDL_KEYDOWN:
-               {
-                  CPCScancode scancode = CPC.InputMapper->CPCscancodeFromKeysym(event.key.keysym);
-                  LOG_VERBOSE("Keyboard: pressed: " << SDL_GetKeyName(event.key.keysym.sym) << " - keycode: " << keycode_names[event.key.keysym.sym] << " (" << event.key.keysym.sym << ") - scancode: " << scancode_names[event.key.keysym.scancode] << " (" << event.key.keysym.scancode << ") - CPC key: " << CPC.InputMapper->CPCkeyToString(CPC.InputMapper->CPCkeyFromKeysym(event.key.keysym)) << " - CPC scancode: " << scancode);
-                  if (!(scancode & MOD_EMU_KEY)) {
-                     applyKeypress(scancode, keyboard_matrix, true);
-                  }
-               }
-               break;
-
-            case SDL_KEYUP:
-               {
-                  CPCScancode scancode = CPC.InputMapper->CPCscancodeFromKeysym(event.key.keysym);
-                  if (!(scancode & MOD_EMU_KEY)) {
-                     applyKeypress(scancode, keyboard_matrix, false);
-                  }
-                  else { // process emulator specific keys
+   auto handleEmuKey = [&](CPCScancode scancode) {
                      switch (scancode) {
                         case CAP32_GUI:
                           {
@@ -3126,6 +3042,94 @@ int cap32_main (int argc, char **argv)
                            file_load(CPC.driveA);
                            break;
                      }
+   };
+
+   dword nextMouseReset = 0;
+   // Whether this loop of emulation should release the joystick axis for mouse emulation.
+   while (true) {
+      // We can only load bin files after the CPC finished the init
+      if (!bin_loaded &&
+          bin_load_init_events == 0 &&
+          nextVirtualEventFrameCount < dwFrameCountOverall) {
+          bin_loaded = true;
+          if (!args.binFile.empty()) bin_load(args.binFile, args.binOffset);
+      }
+
+      if(!virtualKeyboardEvents.empty()
+         && (nextVirtualEventFrameCount < dwFrameCountOverall)
+         && (breakPointsToSkipBeforeProceedingWithVirtualEvents == 0)) {
+
+         auto nextVirtualEvent = &virtualKeyboardEvents.front();
+         SDL_PushEvent(nextVirtualEvent);
+
+         auto keysym = nextVirtualEvent->key.keysym;
+         auto evtype = nextVirtualEvent->key.type;
+         LOG_DEBUG("Inserted virtual event keysym=" << int(keysym.sym) << " (" << evtype << ")");
+
+         CPCScancode scancode = CPC.InputMapper->CPCscancodeFromKeysym(keysym);
+         if (!(scancode & MOD_EMU_KEY)) {
+            LOG_DEBUG("The virtual event is a keypress (not a command), so introduce a pause.");
+            // Setting nextVirtualEventFrameCount below guarantees to
+            // immediately break the loop enclosing this code and wait
+            // at least one frame.
+            nextVirtualEventFrameCount = dwFrameCountOverall
+               + ((evtype == SDL_KEYDOWN || evtype == SDL_KEYUP)?1:0);
+            // The extra delay in case of SDL_KEYDOWN is to keep the
+            // key pressed long enough.  If we don't do this, the CPC
+            // firmware debouncer eats repeated characters.
+         }
+
+         virtualKeyboardEvents.pop_front();
+         if (bin_load_init_events > 0) bin_load_init_events--;
+      }
+
+      if (!devtools.empty()) {
+        devtools.remove_if([](DevTools& d) { return !d.IsActive(); });
+        // Ensure execution is resumed when all devtools are closed
+        if (devtools.empty()) CPC.paused = false;
+        for (auto& devtool : devtools) devtool.PreUpdate();
+        for (auto& devtool : devtools) devtool.PostUpdate();
+      }
+      if (dwFrameCountOverall >= nextMouseReset && CPC.joystick_emulation == JoystickEmulation::Mouse) {
+        // We set release_modifiers = false because otherwise, this somehow break some keys, like | on a french keyboard!
+        applyKeypress(CPC.InputMapper->CPCscancodeFromCPCkey(CPC_J0_RIGHT), keyboard_matrix, false, false);
+        applyKeypress(CPC.InputMapper->CPCscancodeFromCPCkey(CPC_J0_LEFT), keyboard_matrix, false, false);
+        applyKeypress(CPC.InputMapper->CPCscancodeFromCPCkey(CPC_J0_DOWN), keyboard_matrix, false, false);
+        applyKeypress(CPC.InputMapper->CPCscancodeFromCPCkey(CPC_J0_UP), keyboard_matrix, false, false);
+      }
+      while (SDL_PollEvent(&event)) {
+         bool processed = false;
+         if (!devtools.empty()) {
+           devtools.remove_if([](DevTools& d) { return !d.IsActive(); });
+           // Ensure execution is resumed when all devtools are closed
+           if (devtools.empty()) CPC.paused = false;
+           for (auto& devtool : devtools) {
+             if (devtool.PassEvent(event)) {
+               processed = true;
+               break;
+             }
+           }
+         }
+         if (processed) continue;
+         switch (event.type) {
+            case SDL_KEYDOWN:
+               {
+                  CPCScancode scancode = CPC.InputMapper->CPCscancodeFromKeysym(event.key.keysym);
+                  LOG_VERBOSE("Keyboard: pressed: " << SDL_GetKeyName(event.key.keysym.sym) << " - keycode: " << keycode_names[event.key.keysym.sym] << " (" << event.key.keysym.sym << ") - scancode: " << scancode_names[event.key.keysym.scancode] << " (" << event.key.keysym.scancode << ") - CPC key: " << CPC.InputMapper->CPCkeyToString(CPC.InputMapper->CPCkeyFromKeysym(event.key.keysym)) << " - CPC scancode: " << scancode);
+                  if (!(scancode & MOD_EMU_KEY)) {
+                     applyKeypress(scancode, keyboard_matrix, true);
+                  }
+               }
+               break;
+
+            case SDL_KEYUP:
+               {
+                  CPCScancode scancode = CPC.InputMapper->CPCscancodeFromKeysym(event.key.keysym);
+                  if (!(scancode & MOD_EMU_KEY)) {
+                     applyKeypress(scancode, keyboard_matrix, false);
+                  }
+                  else { // process emulator specific keys
+                     handleEmuKey(scancode);
                   }
                }
                break;
