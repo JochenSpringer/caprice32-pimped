@@ -1,3 +1,7 @@
+> **Caprice32 (pimped):** dieser Fork enthält zusätzlich die WinApe-Erweiterungen (PDF-Drucker, Einstellungsfenster im
+> WinApe-Stil, Zeichenmodus mit Umlauten, M4-Board, Geräusche). Deutsche Anleitung und Downloads: [LIESMICH.md](LIESMICH.md).
+> *This fork adds the WinApe extensions (PDF printer, WinAPE-style settings, character keyboard mode, M4 board, sounds).*
+
 ![Caprice32 logo](https://raw.githubusercontent.com/ColinPitrat/caprice32/master/resources/cap32logo.bmp)
 # Caprice32 - Amstrad CPC Emulator
 

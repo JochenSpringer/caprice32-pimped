@@ -1,0 +1,94 @@
+# Download-Pakete von Caprice32 (pimped): portabler Programmordner für Linux und Windows.
+# - Jeder Push auf master und jeder manuelle Start (Actions > "Pakete (pimped)" > Run workflow):
+#   Pakete als Artefakte am Lauf.
+# - Tag "pimped-v<version>" (z. B. pimped-v4.7.5): zusätzlich ein GitHub-Release mit den Paketen.
+name: Pakete (pimped)
+
+on:
+  push:
+    branches: [ master ]
+    tags: [ 'pimped-v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    name: Linux (x86_64)
+    # Ubuntu 22.04: läuft dann auch auf älteren Distributionen (z. B. Linux Mint 21)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Abhängigkeiten installieren
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libsdl2-dev libfreetype6-dev zlib1g-dev libpng-dev
+
+      - name: Bauen und packen
+        run: bash packaging/build-linux.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caprice32-pimped-linux
+          path: |
+            out/*.tar.gz
+            out/*.sha256
+
+  windows:
+    name: Windows (64 Bit)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Zeilenenden nicht umwandeln
+        shell: bash
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            make
+            zip
+            mingw-w64-x86_64-toolchain
+            mingw-w64-x86_64-SDL2
+            mingw-w64-x86_64-freetype
+            mingw-w64-x86_64-libpng
+            mingw-w64-x86_64-zlib
+            mingw-w64-x86_64-pkg-config
+
+      - name: Bauen und packen
+        run: bash packaging/build-windows.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caprice32-pimped-windows
+          path: |
+            out/*.zip
+            out/*.sha256
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/pimped-v')
+    needs: [ linux, windows ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Caprice32 (pimped) ${GITHUB_REF_NAME#pimped-}" \
+            --notes "Fertige Pakete: Linux (tar.gz, entpacken und ./cap32 starten) und Windows 64 Bit (ZIP, entpacken und cap32.exe starten). Anleitung: LIESMICH.md."
