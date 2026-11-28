@@ -215,6 +215,9 @@ class t_CPC {
    unsigned int keyboard;
    JoystickEmulation joystick_emulation;
    unsigned int joysticks;
+   unsigned int printer_sound;     // 1 = printer needle noise
+   unsigned int drive_sound;       // 1 = floppy drive noise (motor, head steps)
+   unsigned int tape_sound;        // 1 = tape loading sound (the real tape signal)
    unsigned int joystick_menu_button;
    unsigned int joystick_vkeyboard_button;
    PhazerType phazer_emulation;

@@ -362,7 +362,7 @@ inline void Synthesizer_Mixer_Q()
 {
    int LevL, LevR, k;
 
-   LevL = bTapeLevel ? LevelTape : 0; // start with the tape signal
+   LevL = (bTapeLevel && CPC.tape_sound) ? LevelTape : 0; // start with the tape signal
    if (CPC.snd_pp_device) {
       LevL += Level_PP[CPC.printer_port];
    }
@@ -503,7 +503,7 @@ inline void Synthesizer_Mixer_Q_Mono()
 {
    int Lev, k;
 
-   Lev = bTapeLevel ? LevelTape : 0; // start with the tape signal
+   Lev = (bTapeLevel && CPC.tape_sound) ? LevelTape : 0; // start with the tape signal
    if (CPC.snd_pp_device) {
       Lev += Level_PP[CPC.printer_port];
    }

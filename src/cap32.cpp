@@ -31,6 +31,8 @@
 #include "appicon.h"
 #include "crtc.h"
 #include "devtools.h"
+#include "printer_sound.h"
+#include "drive_sound.h"
 #include "disk.h"
 #include "tape.h"
 #include "video.h"
@@ -796,10 +798,13 @@ void z80_OUT_handler (reg_pair port, byte val)
    if (!(port.b.h & 0x10)) { // printer port?
       CPC.printer_port = val ^ 0x80; // invert bit 7
       if (pdfprinter_active()) {
-         pdfprinter_port_write(val, false); // PDF printer: data byte on the rising edge of the strobe bit
+         if (pdfprinter_port_write(val, false)) { // PDF printer: data byte on the rising edge of the strobe bit
+            printer_sound_note_char();
+         }
       } else if (pfoPrinter) {
          if (!(CPC.printer_port & 0x80)) { // only grab data bytes; ignore the strobe signal
             fputc(CPC.printer_port, pfoPrinter); // capture printer output to file
+            printer_sound_note_char();
             fflush(pfoPrinter);
          }
       }
@@ -1882,6 +1887,9 @@ void loadConfiguration (t_CPC &CPC, const std::string& configFilename)
    CPC.printer_pdf_idle = static_cast<unsigned int>(conf.getIntValue("system", "printer_pdf_idle", 5));
    CPC.mf2 = conf.getIntValue("system", "mf2", 0) & 1;
    CPC.net4cpc = conf.getIntValue("system", "net4cpc", 0) & 1;
+   CPC.printer_sound = conf.getIntValue("system", "printer_sound", 1) & 1;
+   CPC.drive_sound = conf.getIntValue("system", "drive_sound", 1) & 1;
+   CPC.tape_sound = conf.getIntValue("system", "tape_sound", 1) & 1;
    CPC.keyboard = conf.getIntValue("system", "keyboard", 0);
    if (CPC.keyboard > MAX_ROM_MODS) {
       CPC.keyboard = 0;
@@ -1997,6 +2005,9 @@ bool saveConfiguration (t_CPC &CPC, const std::string& configFilename)
    conf.setStringValue("system", "printer_pdf_paper", CPC.printer_pdf_paper);
    conf.setIntValue("system", "mf2", CPC.mf2);
    conf.setIntValue("system", "net4cpc", CPC.net4cpc);
+   conf.setIntValue("system", "printer_sound", CPC.printer_sound);
+   conf.setIntValue("system", "drive_sound", CPC.drive_sound);
+   conf.setIntValue("system", "tape_sound", CPC.tape_sound);
    conf.setIntValue("system", "keyboard", CPC.keyboard);
    conf.setIntValue("system", "boot_time", CPC.boot_time);
    conf.setIntValue("system", "joystick_emulation", static_cast<int>(CPC.joystick_emulation));
@@ -2267,6 +2278,8 @@ bool driveAltered() {
 
 void doCleanUp ()
 {
+   printer_sound_shutdown();
+   drive_sound_shutdown();
    printer_stop();
    emulator_shutdown();
 
@@ -3119,6 +3132,8 @@ int cap32_main (int argc, char **argv)
         applyKeypress(CPC.InputMapper->CPCscancodeFromCPCkey(CPC_J0_DOWN), keyboard_matrix, false, false);
         applyKeypress(CPC.InputMapper->CPCscancodeFromCPCkey(CPC_J0_UP), keyboard_matrix, false, false);
       }
+      printer_sound_update();
+      drive_sound_update();
       while (SDL_PollEvent(&event)) {
          bool processed = false;
          if (!devtools.empty()) {
