@@ -114,6 +114,12 @@ PE_SOURCES:=$(shell find $(PE_DIR) -name \*.c)
 PE_OBJECTS:=$(foreach file,$(PE_SOURCES:.c=.o),$(OBJDIR)/$(file))
 PE_CFLAGS=-std=gnu99 -O2 -fPIC -DPE_HAVE_ZLIB=1 '-DPE_CREATOR="Caprice32 PDF printer emulation"' -I$(PE_DIR)/include -I$(PE_DIR)/src -I$(PE_DIR)/src/drivers `$(PKG_CONFIG) --cflags zlib`
 
+# M4 board emulation (plain C, from the WinApe M4 extension)
+M4_DIR:=src/m4
+M4_SOURCES:=$(shell find $(M4_DIR) -name \*.c)
+M4_OBJECTS:=$(foreach file,$(M4_SOURCES:.c=.o),$(OBJDIR)/$(file))
+M4_CFLAGS=-std=gnu99 -O2 -fPIC -w -I$(M4_DIR)
+
 TEST_SOURCES:=$(shell find $(TSTDIR) -name \*.cpp)
 TEST_HEADERS:=$(shell find $(TSTDIR) -name \*.h)
 TEST_DEPENDS:=$(foreach file,$(TEST_SOURCES:.cpp=.d),$(shell echo "$(OBJDIR)/$(file)"))
@@ -177,6 +183,10 @@ $(PE_OBJECTS): $(OBJDIR)/%.o: %.c
 	@mkdir -p `dirname $@`
 	$(CC) -c $(PE_CFLAGS) -o $@ $<
 
+$(M4_OBJECTS): $(OBJDIR)/%.o: %.c
+	@mkdir -p `dirname $@`
+	$(CC) -c $(M4_CFLAGS) -o $@ $<
+
 debug: debug_flag tags distrib unit_test
 
 debug_flag:
@@ -214,8 +224,8 @@ $(WINRES): cap32.rc resources/caprice32.ico
 	$(WINDRES) -O coff -i cap32.rc -o $@
 endif
 
-$(TARGET): $(OBJECTS) $(PE_OBJECTS) $(MAIN) $(WINRES) cap32.cfg
-	$(CXX) $(LDFLAGS) -o $(TARGET) $(OBJECTS) $(PE_OBJECTS) $(MAIN) $(WINRES) $(LIBS) -pthread
+$(TARGET): $(OBJECTS) $(PE_OBJECTS) $(M4_OBJECTS) $(MAIN) $(WINRES) cap32.cfg
+	$(CXX) $(LDFLAGS) -o $(TARGET) $(OBJECTS) $(PE_OBJECTS) $(M4_OBJECTS) $(MAIN) $(WINRES) $(LIBS) -pthread
 
 ifeq ($(PLATFORM),windows)
 
@@ -333,8 +343,8 @@ $(OBJDIR)/$(GMOCK_DIR)/src/gmock-all.o: $(GMOCK_DIR)/src/gmock-all.cc googletest
 	@mkdir -p `dirname $@`
 	$(CXX) -c $(BUILD_FLAGS) $(TEST_CFLAGS) -o $@ $<
 
-$(TEST_TARGET): $(OBJECTS) $(PE_OBJECTS) $(TEST_OBJECTS) $(OBJDIR)/$(GTEST_DIR)/src/gtest-all.o $(OBJDIR)/$(GMOCK_DIR)/src/gmock-all.o
-	$(CXX) $(LDFLAGS) -o $(TEST_TARGET) $(OBJDIR)/$(GTEST_DIR)/src/gtest-all.o $(OBJDIR)/$(GMOCK_DIR)/src/gmock-all.o $(TEST_OBJECTS) $(OBJECTS) $(PE_OBJECTS) $(LIBS) -lpthread
+$(TEST_TARGET): $(OBJECTS) $(PE_OBJECTS) $(M4_OBJECTS) $(TEST_OBJECTS) $(OBJDIR)/$(GTEST_DIR)/src/gtest-all.o $(OBJDIR)/$(GMOCK_DIR)/src/gmock-all.o
+	$(CXX) $(LDFLAGS) -o $(TEST_TARGET) $(OBJDIR)/$(GTEST_DIR)/src/gtest-all.o $(OBJDIR)/$(GMOCK_DIR)/src/gmock-all.o $(TEST_OBJECTS) $(OBJECTS) $(PE_OBJECTS) $(M4_OBJECTS) $(LIBS) -lpthread
 
 ifeq ($(PLATFORM),windows)
 unit_test: $(TEST_TARGET) distrib
@@ -351,8 +361,8 @@ endif
 e2e_test: $(TARGET)
 	cd test/integrated && WINE=$(WINE) CAP32BIN=$(TARGET) ./run_tests.sh
 
-benchmark: $(OBJECTS) $(PE_OBJECTS) $(BENCH_OBJECTS) $(GBENCH_LIB)
-	$(CXX) $(LDFLAGS) -o benchmark $(BENCH_OBJECTS) $(OBJECTS) $(PE_OBJECTS) $(LIBS) $(GBENCH_LIB)
+benchmark: $(OBJECTS) $(PE_OBJECTS) $(M4_OBJECTS) $(BENCH_OBJECTS) $(GBENCH_LIB)
+	$(CXX) $(LDFLAGS) -o benchmark $(BENCH_OBJECTS) $(OBJECTS) $(PE_OBJECTS) $(M4_OBJECTS) $(LIBS) $(GBENCH_LIB)
 	./benchmark
 
 deb_pkg: all

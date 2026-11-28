@@ -215,6 +215,10 @@ class t_CPC {
    unsigned int keyboard;
    JoystickEmulation joystick_emulation;
    unsigned int joysticks;
+   unsigned int m4;                // 1 = M4 board emulated (ROM in slot 6, SD card = m4_root)
+   std::string m4_rom;             // M4 ROM file (name inside rom_path, or full path)
+   std::string m4_root;            // directory that is the M4 'SD card'
+   unsigned int m4_log;
    unsigned int printer_sound;     // 1 = printer needle noise
    unsigned int drive_sound;       // 1 = floppy drive noise (motor, head steps)
    unsigned int tape_sound;        // 1 = tape loading sound (the real tape signal)

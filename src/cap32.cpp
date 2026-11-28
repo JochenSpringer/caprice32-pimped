@@ -31,6 +31,7 @@
 #include "appicon.h"
 #include "crtc.h"
 #include "devtools.h"
+#include "m4.h"
 #include "printer_sound.h"
 #include "drive_sound.h"
 #include "disk.h"
@@ -887,6 +888,10 @@ void z80_OUT_handler (reg_pair port, byte val)
    else if ((port.b.h == 0xfb) && (!(port.b.l & 0x80))) { // FDC data register?
       fdc_write_data(val);
    }
+// M4 board -------------------------------------------------------------------
+   else if (CPC.m4 && ((port.b.h == 0xfc) || ((port.b.h == 0xfe) && !(CPC.mf2 && (port.b.l == 0xe8 || port.b.l == 0xea))))) {
+      m4_port_write(port.b.h, val); // command bytes (&FE00) and 'go' (&FC00)
+   }
 // MF2 ------------------------------------------------------------------------
    else if ((CPC.mf2) && (port.b.h == 0xfe)) { // Multiface 2?
       if ((port.b.l == 0xe8) && (!(dwMF2Flags & MF2_INVISIBLE))) { // page in MF2 ROM?
@@ -1291,6 +1296,35 @@ int emulator_init ()
             delete [] pchRomData; // free memory on error
             CPC.rom_file[iRomNum] = "";
          }
+      }
+   }
+   m4_enabled = CPC.m4;
+   m4_set_rom(nullptr);
+   if (CPC.m4) { // M4 board: its ROM goes to expansion slot 6, the emulation answers in that memory
+      std::string m4Rom = CPC.m4_rom;
+      m4Rom = filedialog_resolve(CPC.rom_path, m4Rom);
+      FILE* f = fopen(m4Rom.c_str(), "rb");
+      if (f == nullptr) {
+         LOG_ERROR("M4 ROM '" << m4Rom << "' not found - M4 board disabled");
+      } else {
+         std::vector<byte> raw(16384 + 128, 0);
+         size_t n = fread(raw.data(), 1, raw.size(), f);
+         fclose(f);
+         size_t skip = 0;
+         if (n >= 128) { // optional AMSDOS header: checksum of the first 67 bytes is stored in bytes 67/68
+            word checksum = 0;
+            for (int i = 0; i < 0x43; i++) checksum += raw[i];
+            if (checksum == ((raw[0x43] << 8) + raw[0x44]) || checksum == (raw[0x43] | (raw[0x44] << 8))) skip = 128;
+         }
+         byte* data = new byte[16384];
+         memset(data, 0, 16384);
+         memcpy(data, raw.data() + skip, std::min<size_t>(16384, n - skip));
+         if (memmap_ROM[6] != nullptr) delete [] memmap_ROM[6];
+         memmap_ROM[6] = data;
+         m4_set_root(CPC.m4_root.c_str());
+         m4_set_log(static_cast<int>(CPC.m4_log));
+         m4_patch_drive_switch(data); // |A and |B always switch to the floppy drives
+         m4_set_rom(data);
       }
    }
    if (CPC.mf2) { // Multiface 2 enabled?
@@ -1889,6 +1923,10 @@ void loadConfiguration (t_CPC &CPC, const std::string& configFilename)
    CPC.printer_pdf_idle = static_cast<unsigned int>(conf.getIntValue("system", "printer_pdf_idle", 5));
    CPC.mf2 = conf.getIntValue("system", "mf2", 0) & 1;
    CPC.net4cpc = conf.getIntValue("system", "net4cpc", 0) & 1;
+   CPC.m4 = conf.getIntValue("m4", "enabled", 0) & 1;
+   CPC.m4_rom = conf.getStringValue("m4", "rom", "M4ROM.BIN");
+   CPC.m4_root = conf.getStringValue("m4", "root", appPath + "/m4sd");
+   CPC.m4_log = conf.getIntValue("m4", "log", 0) & 1;
    CPC.printer_sound = conf.getIntValue("system", "printer_sound", 1) & 1;
    CPC.drive_sound = conf.getIntValue("system", "drive_sound", 1) & 1;
    CPC.tape_sound = conf.getIntValue("system", "tape_sound", 1) & 1;
@@ -2008,6 +2046,10 @@ bool saveConfiguration (t_CPC &CPC, const std::string& configFilename)
    conf.setStringValue("system", "printer_pdf_paper", CPC.printer_pdf_paper);
    conf.setIntValue("system", "mf2", CPC.mf2);
    conf.setIntValue("system", "net4cpc", CPC.net4cpc);
+   conf.setIntValue("m4", "enabled", CPC.m4);
+   conf.setStringValue("m4", "rom", CPC.m4_rom);
+   conf.setStringValue("m4", "root", CPC.m4_root);
+   conf.setIntValue("m4", "log", CPC.m4_log);
    conf.setIntValue("system", "printer_sound", CPC.printer_sound);
    conf.setIntValue("system", "drive_sound", CPC.drive_sound);
    conf.setIntValue("system", "tape_sound", CPC.tape_sound);
