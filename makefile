@@ -60,7 +60,11 @@ TEST_TARGET = test_runner.exe
 COMMON_CFLAGS += -DWINDOWS
 LIBS += -lws2_32 -lcomdlg32 -lshell32 -lole32
 WINRES = $(OBJDIR)/cap32_res.o
-WINDRES ?= windres
+# Cross builds pass CXX=<host>-g++[-posix]: use the C compiler and windres of the same toolchain
+ifeq ($(origin CC),default)
+CC = $(patsubst %g++,%gcc,$(patsubst %g++-posix,%gcc-posix,$(CXX)))
+endif
+WINDRES ?= $(patsubst %g++,%windres,$(patsubst %g++-posix,%windres,$(CXX)))
 else
 prefix = /usr/local
 TARGET = cap32
@@ -181,11 +185,11 @@ $(OBJECTS): $(OBJDIR)/%.o: %.cpp
 
 $(PE_OBJECTS): $(OBJDIR)/%.o: %.c
 	@mkdir -p `dirname $@`
-	$(CC) -c $(PE_CFLAGS) -o $@ $<
+	$(CC) -c $(PE_CFLAGS) $(CFLAGS) -o $@ $<
 
 $(M4_OBJECTS): $(OBJDIR)/%.o: %.c
 	@mkdir -p `dirname $@`
-	$(CC) -c $(M4_CFLAGS) -o $@ $<
+	$(CC) -c $(M4_CFLAGS) $(CFLAGS) -o $@ $<
 
 debug: debug_flag tags distrib unit_test
 
