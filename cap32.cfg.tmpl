@@ -26,6 +26,20 @@ auto_pause=0
 #   0: No printer present
 #   1: Printer present
 printer=0
+# printer_pdf
+#   0: Capture the raw printer stream to printer_file
+#   1: Render the printer output to PDF files (needs printer=1)
+printer_pdf=0
+# printer_pdf_model
+#   Printer emulated for PDF output: p6 (NEC Pinwriter P6), eplq (Epson LQ), lq800 (Epson LQ-800), fx80 (Epson FX-80),
+#   kxp2023 (Panasonic KX-P2023), lc24 (Star LC24-10), nlq401 (Schneider NLQ401, intl.), nlq401d (Schneider NLQ401, German)
+printer_pdf_model=p6
+# printer_pdf_paper
+#   a4: A4 single sheet, fanfold: tractor paper with perforated edge, green: tractor paper with green bars
+printer_pdf_paper=a4
+# printer_pdf_idle
+#   Seconds without printer data until a PDF file is finished (2 - 3600)
+printer_pdf_idle=5
 # mf2
 #   0: No multiface 2 hardware present
 #   1: Multiface 2 hardware present
@@ -195,6 +209,9 @@ fmt07=
 # printer_file
 #   Path to output printer stream.
 printer_file=./printer.dat
+# printer_pdf_dir
+#   Folder for the PDF files (one file CPC_YYYYMMDD_HHMMSS.pdf per print job)
+printer_pdf_dir=./printer
 # sdump_dir
 #   Directory where screenshots will be found. Default to $APP_PATH/screenshots
 sdump_dir=__SHARE_PATH__/screenshots

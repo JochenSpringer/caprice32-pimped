@@ -48,7 +48,7 @@ OBJDUMP ?= objdump
 
 CAPS_INCLUDES=-Isrc/capsimg/LibIPF -Isrc/capsimg/Device -Isrc/capsimg/CAPSImg -Isrc/capsimg/Codec -Isrc/capsimg/Core
 
-IPATHS = -Isrc/ $(CAPS_INCLUDES) -Isrc/gui/includes `$(PKG_CONFIG) --cflags freetype2` `$(SDL2_CONFIG) --cflags` `$(PKG_CONFIG) --cflags libpng` `$(PKG_CONFIG) --cflags zlib`
+IPATHS = -Isrc/ -Isrc/pe/include $(CAPS_INCLUDES) -Isrc/gui/includes `$(PKG_CONFIG) --cflags freetype2` `$(SDL2_CONFIG) --cflags` `$(PKG_CONFIG) --cflags libpng` `$(PKG_CONFIG) --cflags zlib`
 LIBS = `$(SDL2_CONFIG) --libs` `$(PKG_CONFIG) --libs freetype2` `$(PKG_CONFIG) --libs libpng` `$(PKG_CONFIG) --libs zlib`
 CXX ?= g++
 COMMON_CFLAGS += -fPIC
@@ -107,6 +107,12 @@ SOURCES:=$(shell find $(SRCDIR) -name \*.cpp)
 HEADERS:=$(shell find $(SRCDIR) -name \*.h)
 DEPENDS:=$(foreach file,$(SOURCES:.cpp=.d),$(shell echo "$(OBJDIR)/$(file)"))
 OBJECTS:=$(DEPENDS:.d=.o)
+
+# PDF printer emulation engine "pe" (plain C, shared with the Hatari and WinApe projects)
+PE_DIR:=src/pe
+PE_SOURCES:=$(shell find $(PE_DIR) -name \*.c)
+PE_OBJECTS:=$(foreach file,$(PE_SOURCES:.c=.o),$(OBJDIR)/$(file))
+PE_CFLAGS=-std=gnu99 -O2 -fPIC -DPE_HAVE_ZLIB=1 '-DPE_CREATOR="Caprice32 PDF printer emulation"' -I$(PE_DIR)/include -I$(PE_DIR)/src -I$(PE_DIR)/src/drivers `$(PKG_CONFIG) --cflags zlib`
 
 TEST_SOURCES:=$(shell find $(TSTDIR) -name \*.cpp)
 TEST_HEADERS:=$(shell find $(TSTDIR) -name \*.h)
@@ -167,6 +173,10 @@ $(OBJECTS): $(OBJDIR)/%.o: %.cpp
 	@mkdir -p `dirname $@`
 	$(CXX) -c $(BUILD_FLAGS) $(ALL_CFLAGS) -o $@ $<
 
+$(PE_OBJECTS): $(OBJDIR)/%.o: %.c
+	@mkdir -p `dirname $@`
+	$(CC) -c $(PE_CFLAGS) -o $@ $<
+
 debug: debug_flag tags distrib unit_test
 
 debug_flag:
@@ -204,8 +214,8 @@ $(WINRES): cap32.rc resources/caprice32.ico
 	$(WINDRES) -O coff -i cap32.rc -o $@
 endif
 
-$(TARGET): $(OBJECTS) $(MAIN) $(WINRES) cap32.cfg
-	$(CXX) $(LDFLAGS) -o $(TARGET) $(OBJECTS) $(MAIN) $(WINRES) $(LIBS)
+$(TARGET): $(OBJECTS) $(PE_OBJECTS) $(MAIN) $(WINRES) cap32.cfg
+	$(CXX) $(LDFLAGS) -o $(TARGET) $(OBJECTS) $(PE_OBJECTS) $(MAIN) $(WINRES) $(LIBS) -pthread
 
 ifeq ($(PLATFORM),windows)
 
@@ -323,8 +333,8 @@ $(OBJDIR)/$(GMOCK_DIR)/src/gmock-all.o: $(GMOCK_DIR)/src/gmock-all.cc googletest
 	@mkdir -p `dirname $@`
 	$(CXX) -c $(BUILD_FLAGS) $(TEST_CFLAGS) -o $@ $<
 
-$(TEST_TARGET): $(OBJECTS) $(TEST_OBJECTS) $(OBJDIR)/$(GTEST_DIR)/src/gtest-all.o $(OBJDIR)/$(GMOCK_DIR)/src/gmock-all.o
-	$(CXX) $(LDFLAGS) -o $(TEST_TARGET) $(OBJDIR)/$(GTEST_DIR)/src/gtest-all.o $(OBJDIR)/$(GMOCK_DIR)/src/gmock-all.o $(TEST_OBJECTS) $(OBJECTS) $(LIBS) -lpthread
+$(TEST_TARGET): $(OBJECTS) $(PE_OBJECTS) $(TEST_OBJECTS) $(OBJDIR)/$(GTEST_DIR)/src/gtest-all.o $(OBJDIR)/$(GMOCK_DIR)/src/gmock-all.o
+	$(CXX) $(LDFLAGS) -o $(TEST_TARGET) $(OBJDIR)/$(GTEST_DIR)/src/gtest-all.o $(OBJDIR)/$(GMOCK_DIR)/src/gmock-all.o $(TEST_OBJECTS) $(OBJECTS) $(PE_OBJECTS) $(LIBS) -lpthread
 
 ifeq ($(PLATFORM),windows)
 unit_test: $(TEST_TARGET) distrib
@@ -341,8 +351,8 @@ endif
 e2e_test: $(TARGET)
 	cd test/integrated && WINE=$(WINE) CAP32BIN=$(TARGET) ./run_tests.sh
 
-benchmark: $(OBJECTS) $(BENCH_OBJECTS) $(GBENCH_LIB)
-	$(CXX) $(LDFLAGS) -o benchmark $(BENCH_OBJECTS) $(OBJECTS) $(LIBS) $(GBENCH_LIB)
+benchmark: $(OBJECTS) $(PE_OBJECTS) $(BENCH_OBJECTS) $(GBENCH_LIB)
+	$(CXX) $(LDFLAGS) -o benchmark $(BENCH_OBJECTS) $(OBJECTS) $(PE_OBJECTS) $(LIBS) $(GBENCH_LIB)
 	./benchmark
 
 deb_pkg: all

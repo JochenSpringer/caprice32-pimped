@@ -40,6 +40,7 @@
 #include "stringutils.h"
 #include "zip.h"
 #include "keyboard.h"
+#include "printer_pdf.h"
 #include "cartridge.h"
 #include "asic.h"
 #include "argparse.h"
@@ -794,7 +795,9 @@ void z80_OUT_handler (reg_pair port, byte val)
 // printer port ---------------------------------------------------------------
    if (!(port.b.h & 0x10)) { // printer port?
       CPC.printer_port = val ^ 0x80; // invert bit 7
-      if (pfoPrinter) {
+      if (pdfprinter_active()) {
+         pdfprinter_port_write(val, false); // PDF printer: data byte on the rising edge of the strobe bit
+      } else if (pfoPrinter) {
          if (!(CPC.printer_port & 0x80)) { // only grab data bytes; ignore the strobe signal
             fputc(CPC.printer_port, pfoPrinter); // capture printer output to file
             fflush(pfoPrinter);
@@ -1400,6 +1403,14 @@ void bin_load (const std::string& filename, const size_t offset)
 
 int printer_start ()
 {
+   if (CPC.printer_pdf) {
+      t_pdfprinter_config pdf_cfg;
+      pdf_cfg.model = CPC.printer_pdf_model;
+      pdf_cfg.paper = CPC.printer_pdf_paper;
+      pdf_cfg.dir = CPC.printer_pdf_dir;
+      pdf_cfg.idle_s = static_cast<int>(CPC.printer_pdf_idle);
+      return pdfprinter_start(pdf_cfg) ? 1 : 0; // ready to render printer output to PDF
+   }
    if (!pfoPrinter) {
       if(!(pfoPrinter = fopen(CPC.printer_file.c_str(), "wb"))) {
          return 0; // failed to open/create file
@@ -1412,6 +1423,7 @@ int printer_start ()
 
 void printer_stop ()
 {
+   pdfprinter_stop();
    if (pfoPrinter) {
       fclose(pfoPrinter);
    }
@@ -1866,6 +1878,8 @@ void loadConfiguration (t_CPC &CPC, const std::string& configFilename)
    CPC.auto_pause = conf.getIntValue("system", "auto_pause", 1) & 1;
    CPC.boot_time = conf.getIntValue("system", "boot_time", 5);
    CPC.printer = conf.getIntValue("system", "printer", 0) & 1;
+   CPC.printer_pdf = conf.getIntValue("system", "printer_pdf", 0) & 1;
+   CPC.printer_pdf_idle = static_cast<unsigned int>(conf.getIntValue("system", "printer_pdf_idle", 5));
    CPC.mf2 = conf.getIntValue("system", "mf2", 0) & 1;
    CPC.net4cpc = conf.getIntValue("system", "net4cpc", 0) & 1;
    CPC.keyboard = conf.getIntValue("system", "keyboard", 0);
@@ -1947,6 +1961,9 @@ void loadConfiguration (t_CPC &CPC, const std::string& configFilename)
       }
    }
    CPC.printer_file = conf.getStringValue("file", "printer_file", appPath + "/printer.dat");
+   CPC.printer_pdf_dir = conf.getStringValue("file", "printer_pdf_dir", appPath + "/printer");
+   CPC.printer_pdf_model = conf.getStringValue("system", "printer_pdf_model", "p6");
+   CPC.printer_pdf_paper = conf.getStringValue("system", "printer_pdf_paper", "a4");
    CPC.sdump_dir = conf.getStringValue("file", "sdump_dir", appPath + "/screenshots");
 
    CPC.rom_path = conf.getStringValue("rom", "rom_path", appPath + "/rom/");
@@ -1974,6 +1991,10 @@ bool saveConfiguration (t_CPC &CPC, const std::string& configFilename)
    conf.setIntValue("system", "speed", CPC.speed); // original CPC speed
    conf.setIntValue("system", "auto_pause", CPC.auto_pause);
    conf.setIntValue("system", "printer", CPC.printer);
+   conf.setIntValue("system", "printer_pdf", CPC.printer_pdf);
+   conf.setIntValue("system", "printer_pdf_idle", static_cast<int>(CPC.printer_pdf_idle));
+   conf.setStringValue("system", "printer_pdf_model", CPC.printer_pdf_model);
+   conf.setStringValue("system", "printer_pdf_paper", CPC.printer_pdf_paper);
    conf.setIntValue("system", "mf2", CPC.mf2);
    conf.setIntValue("system", "net4cpc", CPC.net4cpc);
    conf.setIntValue("system", "keyboard", CPC.keyboard);
@@ -2022,6 +2043,7 @@ bool saveConfiguration (t_CPC &CPC, const std::string& configFilename)
       conf.setStringValue("file", chFmtId, serializeDiskFormat(disk_format[iFmt]));
    }
    conf.setStringValue("file", "printer_file", CPC.printer_file);
+   conf.setStringValue("file", "printer_pdf_dir", CPC.printer_pdf_dir);
    conf.setStringValue("file", "sdump_dir", CPC.sdump_dir);
 
    conf.setStringValue("rom", "rom_path", CPC.rom_path);

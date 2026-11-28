@@ -208,6 +208,8 @@ class t_CPC {
    unsigned int tape_play_button;
    unsigned int printer;
    unsigned int printer_port;
+   unsigned int printer_pdf;       // 1 = render printer output to PDF files instead of capturing the raw stream
+   unsigned int printer_pdf_idle;  // seconds without data until a PDF file is closed
    unsigned int mf2;
    unsigned int net4cpc;
    unsigned int keyboard;
@@ -284,6 +286,9 @@ class t_CPC {
    t_slot cartridge;
 
    std::string printer_file;
+   std::string printer_pdf_dir;
+   std::string printer_pdf_model;
+   std::string printer_pdf_paper;
    std::string sdump_dir;
 
    std::string rom_path;
