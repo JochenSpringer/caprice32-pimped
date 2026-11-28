@@ -127,6 +127,15 @@ public:
 	//! \param bVisible Set to false to hide the control
 	virtual void SetVisible(bool bVisible);
 
+	//! Enables or disables the window (and, as a consequence, everything inside it).
+	//! A disabled window ignores mouse clicks, loses its keyboard focusability and is drawn "grayed out" (dotted overlay).
+	//! Enabling it again does not make it focusable again: call SetIsFocusable(true) if needed.
+	//! \param bEnabled false to gray out the window
+	virtual void SetEnabled(bool bEnabled);
+
+	//! \return false if the window has been disabled with SetEnabled(false)
+	virtual bool IsEnabled() const { return m_bEnabled; }
+
 	//! Get whether the control has the focus
 	//! \return true if the control has the focus
   virtual bool HasFocus() const { return m_bHasFocus; }
@@ -267,6 +276,8 @@ protected:
 
   //! If this window can have the focus
   bool m_bIsFocusable;
+
+  bool m_bEnabled = true;  //!< false = grayed out: no mouse input, no keyboard focus
 
 private:
   CWindow(const CWindow&) = delete;

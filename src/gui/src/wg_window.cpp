@@ -206,6 +206,23 @@ void CWindow::SetHasFocus(bool bHasFocus)
 }
 
 
+void CWindow::SetEnabled(bool bEnabled)
+{
+  if (m_bEnabled != bEnabled) {
+    m_bEnabled = bEnabled;
+    if (!m_bEnabled) {
+      if (m_bIsFocusable) {
+        SetIsFocusable(false);
+      }
+      if (m_bHasFocus && m_pParentWindow) {
+        Application().SetKeyFocus(m_pParentWindow);
+      }
+    }
+    Application().MessageServer()->QueueMessage(new CMessage(CMessage::APP_PAINT, nullptr, this));
+  }
+}
+
+
 void CWindow::SetIsFocusable(bool bIsFocusable)
 {
   m_bIsFocusable = bIsFocusable;
@@ -290,6 +307,36 @@ void CWindow::SetWindowText(const std::string& sText)
 }
 
 
+// Draws the "grayed out" look: every second pixel (checkerboard) of the rectangle gets the background color.
+static void DrawDisabledOverlay(SDL_Surface& Surface, const SDL_Rect& Rect, Uint32 Color)
+{
+  int x0 = std::max(Rect.x, 0), y0 = std::max(Rect.y, 0);
+  int x1 = std::min(Rect.x + Rect.w, Surface.w), y1 = std::min(Rect.y + Rect.h, Surface.h);
+  if (x0 >= x1 || y0 >= y1) {
+    return;
+  }
+  const int bpp = Surface.format->BytesPerPixel;
+  if (SDL_MUSTLOCK(&Surface)) {
+    SDL_LockSurface(&Surface);
+  }
+  for (int y = y0; y < y1; ++y) {
+    Uint8* row = static_cast<Uint8*>(Surface.pixels) + y * Surface.pitch;
+    for (int x = x0 + ((x0 + y) & 1); x < x1; x += 2) {
+      Uint8* px = row + x * bpp;
+      switch (bpp) {
+        case 4: *reinterpret_cast<Uint32*>(px) = Color; break;
+        case 2: *reinterpret_cast<Uint16*>(px) = static_cast<Uint16>(Color); break;
+        case 1: *px = static_cast<Uint8>(Color); break;
+        default: px[0] = Color & 0xff; px[1] = (Color >> 8) & 0xff; px[2] = (Color >> 16) & 0xff; break;
+      }
+    }
+  }
+  if (SDL_MUSTLOCK(&Surface)) {
+    SDL_UnlockSurface(&Surface);
+  }
+}
+
+
 bool CWindow::HitTest(const CPoint& Point) const
 {
 	if (m_WindowRect.SizeRect().HitTest(ViewToWindow(Point)) == CRect::RELPOS_INSIDE) {
@@ -325,6 +372,10 @@ void CWindow::PaintToSurface(SDL_Surface& ScreenSurface, SDL_Surface& FloatingSu
 				child->PaintToSurface(ScreenSurface, FloatingSurface, NewOffset);
 			}
 		}
+		if (!m_bEnabled)
+		{
+			DrawDisabledOverlay(ScreenSurface, DestRect, Application().GetDefaultBackgroundColor().SDLColor(ScreenSurface.format));
+		}
 	}
 }
 
@@ -351,6 +402,16 @@ bool CWindow::OnMouseButtonDown(CPoint Point, unsigned int Button)
 	{
 		for (auto iter = m_ChildWindows.rbegin(); iter != m_ChildWindows.rend(); ++iter)
 		{
+			if (!(*iter)->IsEnabled())
+			{
+				// a disabled child swallows the click: nothing happens, and nothing below it is hit either
+				if ((*iter)->IsVisible() && (*iter)->GetWindowRect().SizeRect().HitTest((*iter)->ViewToWindow(Point)) == CRect::RELPOS_INSIDE)
+				{
+					bResult = true;
+					break;
+				}
+				continue;
+			}
 			bResult = (*iter)->OnMouseButtonDown(Point, Button);
 			if (bResult)
 			{
@@ -371,6 +432,16 @@ bool CWindow::OnMouseButtonUp(CPoint Point, unsigned int Button)
 	{
 		for (auto iter = m_ChildWindows.rbegin(); iter != m_ChildWindows.rend(); ++iter)
 		{
+			if (!(*iter)->IsEnabled())
+			{
+				// a disabled child swallows the click: nothing happens, and nothing below it is hit either
+				if ((*iter)->IsVisible() && (*iter)->GetWindowRect().SizeRect().HitTest((*iter)->ViewToWindow(Point)) == CRect::RELPOS_INSIDE)
+				{
+					bResult = true;
+					break;
+				}
+				continue;
+			}
 			bResult = (*iter)->OnMouseButtonUp(Point, Button);
 			if (bResult)
 			{

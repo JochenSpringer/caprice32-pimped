@@ -187,7 +187,7 @@ void CEditBox::Draw() const
 			m_pRenderedString->SetMaskChar(' ');
 		}
 
-		CRGBColor FontColor = m_bReadOnly ? DEFAULT_DISABLED_LINE_COLOR : COLOR_BLACK;
+		CRGBColor FontColor = !IsEnabled() ? DEFAULT_DISABLED_LINE_COLOR : COLOR_BLACK;
 		if (Application().GetKeyFocus() == dynamic_cast<const CWindow*>(this) && !m_bReadOnly)
 		{
 			CPoint BoundedDims;
