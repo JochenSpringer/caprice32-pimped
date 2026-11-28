@@ -31,6 +31,7 @@
 #include "appicon.h"
 #include "crtc.h"
 #include "devtools.h"
+#include "charmode.h"
 #include "m4.h"
 #include "printer_sound.h"
 #include "drive_sound.h"
@@ -1105,6 +1106,7 @@ int emulator_patch_ROM ()
 
 void emulator_reset ()
 {
+   charmode_reset();
    if (CPC.model > 2) {
       if (pbCartridgePages[0] != nullptr) {
          pbROMlo = pbCartridgePages[0];
@@ -1931,6 +1933,8 @@ void loadConfiguration (t_CPC &CPC, const std::string& configFilename)
    CPC.drive_sound = conf.getIntValue("system", "drive_sound", 1) & 1;
    CPC.tape_sound = conf.getIntValue("system", "tape_sound", 1) & 1;
    CPC.printer_8bit = conf.getIntValue("system", "printer_8bit", 0) & 1;
+   CPC.char_mode = conf.getIntValue("input", "char_mode", 0) & 1;
+   CPC.char_umlauts = conf.getIntValue("input", "char_umlauts", 1) & 1;
    CPC.keyboard = conf.getIntValue("system", "keyboard", 0);
    if (CPC.keyboard > MAX_ROM_MODS) {
       CPC.keyboard = 0;
@@ -2054,6 +2058,8 @@ bool saveConfiguration (t_CPC &CPC, const std::string& configFilename)
    conf.setIntValue("system", "drive_sound", CPC.drive_sound);
    conf.setIntValue("system", "tape_sound", CPC.tape_sound);
    conf.setIntValue("system", "printer_8bit", CPC.printer_8bit);
+   conf.setIntValue("input", "char_mode", CPC.char_mode);
+   conf.setIntValue("input", "char_umlauts", CPC.char_umlauts);
    conf.setIntValue("system", "keyboard", CPC.keyboard);
    conf.setIntValue("system", "boot_time", CPC.boot_time);
    conf.setIntValue("system", "joystick_emulation", static_cast<int>(CPC.joystick_emulation));
@@ -3180,6 +3186,8 @@ int cap32_main (int argc, char **argv)
       }
       printer_sound_update();
       drive_sound_update();
+      charmode_sync_text_input();
+      charmode_update(dwFrameCountOverall);
       while (SDL_PollEvent(&event)) {
          bool processed = false;
          if (!devtools.empty()) {
@@ -3195,7 +3203,12 @@ int cap32_main (int argc, char **argv)
          }
          if (processed) continue;
          switch (event.type) {
+            case SDL_TEXTINPUT:
+               charmode_text_input(event.text.text);
+               break;
+
             case SDL_KEYDOWN:
+               if (charmode_is_text_key(event.key.keysym)) break; // typed as a character (SDL_TEXTINPUT)
                {
                   CPCScancode scancode = CPC.InputMapper->CPCscancodeFromKeysym(event.key.keysym);
                   LOG_VERBOSE("Keyboard: pressed: " << SDL_GetKeyName(event.key.keysym.sym) << " - keycode: " << keycode_names[event.key.keysym.sym] << " (" << event.key.keysym.sym << ") - scancode: " << scancode_names[event.key.keysym.scancode] << " (" << event.key.keysym.scancode << ") - CPC key: " << CPC.InputMapper->CPCkeyToString(CPC.InputMapper->CPCkeyFromKeysym(event.key.keysym)) << " - CPC scancode: " << scancode);
@@ -3206,6 +3219,7 @@ int cap32_main (int argc, char **argv)
                break;
 
             case SDL_KEYUP:
+               if (charmode_is_text_key(event.key.keysym)) break;
                {
                   CPCScancode scancode = CPC.InputMapper->CPCscancodeFromKeysym(event.key.keysym);
                   if (!(scancode & MOD_EMU_KEY)) {
