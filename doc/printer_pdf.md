@@ -26,3 +26,7 @@ Ein Druckauftrag = eine PDF-Datei. Er endet nach `printer_pdf_idle` Sekunden ohn
 ## Noch nicht enthalten
 
 Druckgeräusch, 8-Bit-Druckerumbau, Auswahl im Optionsmenü (derzeit nur über `cap32.cfg`).
+
+## Drucker-Geräusch und 8-Bit-Umbau
+- **Geräusch** (Einstellungen > Sound > Other Sounds > Printer, `printer_sound=1`): Nadelgeräusch (dieselbe Aufnahme wie bei Hatari/WinApe) als Schleife ab dem ersten gedruckten Zeichen, bis 1,5 s nach dem letzten. Eigenes Audiogerät, unabhängig vom CPC-Ton. Wirkt bei PDF- und Datei-Ausgabe.
+- **8-bit (HW mod)** (Einstellungen > Other > Printer, `printer_8bit=1`): Umbau nach „8-Bit-Drucker am CPC 464“ (Happy Computer 7/1986). Das 8. Datenbit kommt von PPI-Port C, Bit 5 und wird an der Strobe-Flanke abgetastet. Damit kommen Zeichen 128–255 und 8-Bit-Grafik an.

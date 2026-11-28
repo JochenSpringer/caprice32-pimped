@@ -218,6 +218,7 @@ class t_CPC {
    unsigned int printer_sound;     // 1 = printer needle noise
    unsigned int drive_sound;       // 1 = floppy drive noise (motor, head steps)
    unsigned int tape_sound;        // 1 = tape loading sound (the real tape signal)
+   unsigned int printer_8bit;      // 1 = 8-bit printer hardware mod (8th data bit taken from PPI port C bit 5)
    unsigned int joystick_menu_button;
    unsigned int joystick_vkeyboard_button;
    PhazerType phazer_emulation;

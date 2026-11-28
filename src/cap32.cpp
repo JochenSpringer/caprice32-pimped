@@ -797,13 +797,15 @@ void z80_OUT_handler (reg_pair port, byte val)
 // printer port ---------------------------------------------------------------
    if (!(port.b.h & 0x10)) { // printer port?
       CPC.printer_port = val ^ 0x80; // invert bit 7
+      // 8-bit hardware mod (Happy Computer 7/1986): the 8th data bit comes from PPI port C bit 5 (tape write line)
+      const bool bit8 = CPC.printer_8bit && (PPI.portC & 0x20);
       if (pdfprinter_active()) {
-         if (pdfprinter_port_write(val, false)) { // PDF printer: data byte on the rising edge of the strobe bit
+         if (pdfprinter_port_write(val, bit8)) { // PDF printer: data byte on the rising edge of the strobe bit
             printer_sound_note_char();
          }
       } else if (pfoPrinter) {
          if (!(CPC.printer_port & 0x80)) { // only grab data bytes; ignore the strobe signal
-            fputc(CPC.printer_port, pfoPrinter); // capture printer output to file
+            fputc(CPC.printer_port | (bit8 ? 0x80 : 0), pfoPrinter); // capture printer output to file
             printer_sound_note_char();
             fflush(pfoPrinter);
          }
@@ -1890,6 +1892,7 @@ void loadConfiguration (t_CPC &CPC, const std::string& configFilename)
    CPC.printer_sound = conf.getIntValue("system", "printer_sound", 1) & 1;
    CPC.drive_sound = conf.getIntValue("system", "drive_sound", 1) & 1;
    CPC.tape_sound = conf.getIntValue("system", "tape_sound", 1) & 1;
+   CPC.printer_8bit = conf.getIntValue("system", "printer_8bit", 0) & 1;
    CPC.keyboard = conf.getIntValue("system", "keyboard", 0);
    if (CPC.keyboard > MAX_ROM_MODS) {
       CPC.keyboard = 0;
@@ -2008,6 +2011,7 @@ bool saveConfiguration (t_CPC &CPC, const std::string& configFilename)
    conf.setIntValue("system", "printer_sound", CPC.printer_sound);
    conf.setIntValue("system", "drive_sound", CPC.drive_sound);
    conf.setIntValue("system", "tape_sound", CPC.tape_sound);
+   conf.setIntValue("system", "printer_8bit", CPC.printer_8bit);
    conf.setIntValue("system", "keyboard", CPC.keyboard);
    conf.setIntValue("system", "boot_time", CPC.boot_time);
    conf.setIntValue("system", "joystick_emulation", static_cast<int>(CPC.joystick_emulation));
