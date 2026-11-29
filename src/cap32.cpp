@@ -1367,19 +1367,7 @@ int emulator_init ()
          memmap_ROM[6] = data;
          m4_set_root(CPC.m4_root.c_str());
          m4_set_log(static_cast<int>(CPC.m4_log));
-         // |A and |B switch to the floppy drives - only patched with the original AMSDOS in slot 7 (other DOS ROMs such as ParaDOS keep their own handling)
-         bool stockDos = memmap_ROM[7] != nullptr;
-         if (stockDos) {
-            FILE* a = fopen(filedialog_resolve(CPC.rom_path, "amsdos.rom").c_str(), "rb");
-            if (a) {
-               std::vector<byte> ref(16512, 0);
-               size_t rn = fread(ref.data(), 1, ref.size(), a);
-               fclose(a);
-               size_t off = (rn == 16512) ? 128 : 0;
-               stockDos = rn >= 16384 && memcmp(ref.data() + off, memmap_ROM[7], 16384) == 0;
-            }
-         }
-         if (stockDos) m4_patch_drive_switch(data);
+         m4_patch_drive_switch(data); // |A and |B always switch to the floppy drives (tested with AMSDOS and ParaDOS)
          m4_set_rom(data);
       }
    }

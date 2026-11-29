@@ -42,7 +42,7 @@ class InputMapper;
 //#define DEBUG_TAPE
 //#define DEBUG_Z80
 
-#define VERSION_STRING "v4.7.10"
+#define VERSION_STRING "v4.7.11"
 
 #ifndef _MAX_PATH
  #ifdef _POSIX_PATH_MAX
