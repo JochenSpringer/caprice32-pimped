@@ -31,6 +31,7 @@
 #include <vector>
 #include "types.h"
 #include "phazer.h"
+std::string system_rom_default(int model, int part); // part 0 = firmware, 1 = BASIC
 
 class InputMapper;
 //#define DEBUG
@@ -41,7 +42,7 @@ class InputMapper;
 //#define DEBUG_TAPE
 //#define DEBUG_Z80
 
-#define VERSION_STRING "v4.7.8"
+#define VERSION_STRING "v4.7.9"
 
 #ifndef _MAX_PATH
  #ifdef _POSIX_PATH_MAX

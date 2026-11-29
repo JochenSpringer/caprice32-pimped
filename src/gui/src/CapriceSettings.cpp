@@ -546,8 +546,8 @@ void CapriceSettings::BuildMemory(CGroupBox* page)
   // Slots 0 and 1 hold firmware and BASIC; they follow the CPC model until a file of your own is chosen
   m_pSysLower = m_pRomButtons[0];
   m_pSysBasic = m_pRomButtons[1];
-  m_pSysLower->SetWindowText(CPC.rom_lower.empty() ? SystemRomDefault(static_cast<int>(CPC.model)) : CPC.rom_lower);
-  m_pSysBasic->SetWindowText(CPC.rom_basic.empty() ? SystemRomDefault(static_cast<int>(CPC.model)) : CPC.rom_basic);
+  m_pSysLower->SetWindowText(CPC.rom_lower.empty() ? SystemRomDefault(static_cast<int>(CPC.model), 0) : CPC.rom_lower);
+  m_pSysBasic->SetWindowText(CPC.rom_basic.empty() ? SystemRomDefault(static_cast<int>(CPC.model), 1) : CPC.rom_basic);
   if (CPC.model == 3) { m_pSysLower->SetReadOnly(true); m_pSysBasic->SetReadOnly(true); }
   if (!CPC.rom_lower.empty() || !CPC.rom_basic.empty()) m_pModel->SelectItem(4);
   m_sGroupName = "";
@@ -568,10 +568,9 @@ void CapriceSettings::UpdateRamTotal()
   m_pRamTotal->SetWindowText(stdex::itoa(kb) + "K");
 }
 
-std::string CapriceSettings::SystemRomDefault(int model)
+std::string CapriceSettings::SystemRomDefault(int model, int part)
 {
-  static const char* names[4] = { "cpc464.rom", "cpc664.rom", "cpc6128.rom", "system.cpr" };
-  return names[model < 0 || model > 3 ? 2 : model];
+  return system_rom_default(model, part);
 }
 
 // Files in the ROM folder are stored by name, all others with their full path
@@ -588,8 +587,8 @@ std::string CapriceSettings::NormalizeRomName(const std::string& file)
 
 void CapriceSettings::SetSystemRomDefaults(int model)
 {
-  m_pSysLower->SetWindowText(SystemRomDefault(model));
-  m_pSysBasic->SetWindowText(SystemRomDefault(model));
+  m_pSysLower->SetWindowText(SystemRomDefault(model, 0));
+  m_pSysBasic->SetWindowText(SystemRomDefault(model, 1));
   m_pSysLower->SetReadOnly(model == 3);
   m_pSysBasic->SetReadOnly(model == 3);
 }
@@ -606,8 +605,7 @@ void CapriceSettings::SyncModelRoms(const CMessageClient* source)
       SetSystemRomDefaults(idx);
     }
   } else if (source == m_pSysLower || source == m_pSysBasic) {
-    const std::string def = SystemRomDefault(m_baseModel);
-    const bool custom = m_baseModel != 3 && (m_pSysLower->GetWindowText() != def || m_pSysBasic->GetWindowText() != def);
+    const bool custom = m_baseModel != 3 && (m_pSysLower->GetWindowText() != SystemRomDefault(m_baseModel, 0) || m_pSysBasic->GetWindowText() != SystemRomDefault(m_baseModel, 1));
     m_pModel->SelectItem(custom ? 4 : static_cast<unsigned int>(m_baseModel));
   }
   m_bSync = false;
@@ -779,10 +777,9 @@ void CapriceSettings::ApplyToCPC()
     CPC.rom_file[i] = NormalizeRomName(m_pRomButtons[i]->GetWindowText());
   }
   {
-    const std::string def = SystemRomDefault(static_cast<int>(CPC.model));
     const std::string lower = m_pSysLower->GetWindowText(), basic = m_pSysBasic->GetWindowText();
-    CPC.rom_lower = (CPC.model == 3 || lower == def) ? "" : NormalizeRomName(lower);
-    CPC.rom_basic = (CPC.model == 3 || basic == def) ? "" : NormalizeRomName(basic);
+    CPC.rom_lower = (CPC.model == 3 || lower == SystemRomDefault(static_cast<int>(CPC.model), 0)) ? "" : NormalizeRomName(lower);
+    CPC.rom_basic = (CPC.model == 3 || basic == SystemRomDefault(static_cast<int>(CPC.model), 1)) ? "" : NormalizeRomName(basic);
   }
 
   // ---- Display ----

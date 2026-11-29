@@ -1067,6 +1067,22 @@ static bool load_system_rom(const std::string& name, byte* dest, int part)
    return ok;
 }
 
+// Default firmware (part 0) and BASIC (part 1) file of a CPC model (shown in ROM slots 0 and 1)
+std::string system_rom_default(int model, int part)
+{
+   static const char* lower[3] = { "OS464.ROM", "OS664.ROM", "OS6128.ROM" };
+   static const char* basic[3] = { "BASIC1-0.ROM", "BASIC_1.1-664.ROM", "BASIC_1.1-6128.ROM" };
+   if (model < 0 || model > 2) return "system.cpr";
+   return part == 0 ? lower[model] : basic[model];
+}
+
+static bool rom_file_exists(const std::string& name)
+{
+   FILE* f = fopen(filedialog_resolve(CPC.rom_path, name).c_str(), "rb");
+   if (f) fclose(f);
+   return f != nullptr;
+}
+
 int emulator_patch_ROM ()
 {
    byte *pbPtr;
@@ -1081,8 +1097,10 @@ int emulator_patch_ROM ()
          }
          pbROMlo = pbROM;
          fclose(pfileObject);
-         if (!CPC.rom_lower.empty()) load_system_rom(CPC.rom_lower, pbROM, 0);
-         if (!CPC.rom_basic.empty()) load_system_rom(CPC.rom_basic, pbROM + 16384, 1);
+         const std::string lowerRom = CPC.rom_lower.empty() ? system_rom_default(CPC.model, 0) : CPC.rom_lower;
+         const std::string basicRom = CPC.rom_basic.empty() ? system_rom_default(CPC.model, 1) : CPC.rom_basic;
+         if (!CPC.rom_lower.empty() || rom_file_exists(lowerRom)) load_system_rom(lowerRom, pbROM, 0);
+         if (!CPC.rom_basic.empty() || rom_file_exists(basicRom)) load_system_rom(basicRom, pbROM + 16384, 1);
       } else {
          LOG_ERROR("Couldn't open ROM file '" << romFilename << "'");
          return ERR_CPC_ROM_MISSING;

@@ -145,7 +145,7 @@ namespace wGui
         bool m_bSync = false;
         void SyncModelRoms(const CMessageClient* source);
         void SetSystemRomDefaults(int model);
-        static std::string SystemRomDefault(int model);
+        static std::string SystemRomDefault(int model, int part);
         static std::string NormalizeRomName(const std::string& file);
         CRadioButton* m_pHzDummy = nullptr;
         RadioItem m_hz50{}, m_hz60{};
