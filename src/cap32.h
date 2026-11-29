@@ -42,7 +42,7 @@ class InputMapper;
 //#define DEBUG_TAPE
 //#define DEBUG_Z80
 
-#define VERSION_STRING "v4.7.14"
+#define VERSION_STRING "v4.7.15"
 
 #ifndef _MAX_PATH
  #ifdef _POSIX_PATH_MAX
@@ -461,7 +461,9 @@ extern int g_pendingEmuKey;   // a CAP32_* key code, handled exactly as if its f
 extern int g_pendingCommand;  // one of GuiCommand
 enum GuiCommand {
    GCMD_NONE = 0, GCMD_LOAD_A, GCMD_LOAD_B, GCMD_LOAD_TAPE, GCMD_LOAD_SNAP, GCMD_LOAD_CART,
-   GCMD_SAVE_A, GCMD_SAVE_B, GCMD_SAVE_SNAP, GCMD_MEMTOOL, GCMD_ABOUT, GCMD_QUIT
+   GCMD_SAVE_A, GCMD_SAVE_B, GCMD_SAVE_SNAP, GCMD_MEMTOOL, GCMD_ABOUT, GCMD_QUIT,
+   GCMD_EJECT_A, GCMD_EJECT_B, GCMD_NEW_A, GCMD_NEW_B, GCMD_FORMAT_A, GCMD_FORMAT_B,
+   GCMD_FLIP_A, GCMD_FLIP_B, GCMD_EDIT_A, GCMD_EDIT_B, GCMD_SWAP_AB
 };
 extern int g_settingsPage;
 extern std::string g_cartToLoad; // cartridge chosen in the settings window, loaded after OK // set by the menu: open the settings window after the menu closes

@@ -34,6 +34,7 @@
 #include "crtc.h"
 #include "devtools.h"
 #include "CapriceSettings.h"
+#include "CapriceDiscEditor.h"
 #include "charmode.h"
 #include "m4.h"
 #include "printer_sound.h"
@@ -2479,6 +2480,139 @@ static void saveWithDialog(const char* kind, const char* title, const char* name
    filedialog_set_dir(kind, file);
 }
 
+
+// Disc editor (files of the disc in drive A/B, exchanged with the PC) in its own SDL window
+static void showDiscEditor(int drive)
+{
+   t_drive* d = drive == 0 ? &driveA : &driveB;
+   t_slot* slot = drive == 0 ? &CPC.driveA : &CPC.driveB;
+   if (d->tracks == 0) { set_osd_message(std::string("No disk in drive ") + (drive == 0 ? "A" : "B")); return; }
+   SDL_SetRelativeMouseMode(SDL_bool(false));
+   ShowCursor(true);
+   double dpiFactor = 1.0;
+   {
+      SDL_Window* probe = SDL_CreateWindow("", 0, 0, 100, 100, SDL_WINDOW_HIDDEN | SDL_WINDOW_ALLOW_HIGHDPI);
+      SDL_Renderer* pr = probe ? SDL_CreateRenderer(probe, -1, 0) : nullptr;
+      if (pr) {
+         int ow = 0, oh = 0, ww = 0, wh = 0;
+         SDL_GetRendererOutputSize(pr, &ow, &oh);
+         SDL_GetWindowSize(probe, &ww, &wh);
+         if (ww > 0 && ow > ww) dpiFactor = static_cast<double>(ow) / ww;
+      }
+      if (pr) SDL_DestroyRenderer(pr);
+      if (probe) SDL_DestroyWindow(probe);
+   }
+   double sscale = std::round(1.6 * dpiFactor * 4.0) / 4.0;
+   if (sscale < 1.0) sscale = 1.0;
+   SDL_Rect usable;
+   if (SDL_GetDisplayUsableBounds(0, &usable) == 0) {
+      const double uw = usable.w * dpiFactor, uh = usable.h * dpiFactor;
+      while (sscale > 1.0 && (uh < DISCED_HEIGHT * sscale + 40 || uw < DISCED_WIDTH * sscale + 20)) sscale -= 0.25;
+   }
+   g_settingsScale = sscale;
+   const int pw = static_cast<int>(std::lround(DISCED_WIDTH * sscale)), ph = static_cast<int>(std::lround(DISCED_HEIGHT * sscale));
+   const int lw = static_cast<int>(pw / dpiFactor + 0.5), lh = static_cast<int>(ph / dpiFactor + 0.5);
+   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+   SDL_Window* window = SDL_CreateWindow("Caprice32 - Disc Editor", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, lw, lh, SDL_WINDOW_SHOWN | SDL_WINDOW_ALLOW_HIGHDPI);
+   appicon_apply(window);
+   SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, -1, 0) : nullptr;
+   if (renderer && dpiFactor > 1.01) SDL_RenderSetLogicalSize(renderer, pw, ph);
+   SDL_Surface* surface = renderer ? SDL_CreateRGBSurface(0, pw, ph, renderer_bpp(renderer), 0, 0, 0, 0) : nullptr;
+   SDL_Texture* texture = surface ? SDL_CreateTextureFromSurface(renderer, surface) : nullptr;
+   if (texture) {
+      try {
+         CapriceGui capriceGui(window, /*bInMainView=*/false, 1);
+         capriceGui.Init();
+         capriceGui.SetDefaultFontEngine(capriceGui.GetFontEngine(settings_font_file(), static_cast<unsigned char>(std::lround(10 * sscale))));
+         wGui::CapriceDiscEditorView view(capriceGui, surface, renderer, texture, wGui::CRect(0, 0, pw, ph), d, slot, drive == 0 ? "A" : "B");
+         capriceGui.Exec();
+      } catch (wGui::Wg_Ex_App& e) {
+         std::cout << "Failed displaying the disc editor: " << e.what() << std::endl;
+      }
+   } else {
+      LOG_ERROR("Failed to create the disc editor window");
+   }
+   if (texture) SDL_DestroyTexture(texture);
+   if (surface) SDL_FreeSurface(surface);
+   if (renderer) SDL_DestroyRenderer(renderer);
+   if (window) SDL_DestroyWindow(window);
+   ShowCursor(false);
+}
+
+// A modified disc is about to be lost: save it, discard the changes or cancel. True when the caller may go on.
+static bool discMayGo(t_drive& d, t_slot& slot, const char* name)
+{
+   if (d.tracks == 0 || !d.altered) return true;
+   const SDL_MessageBoxButtonData buttons[] = {
+      { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, "Save" }, { 0, 1, "Discard" }, { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 2, "Cancel" } };
+   const std::string text = std::string("The disc in drive ") + name + " was modified.";
+   const SDL_MessageBoxData data = { SDL_MESSAGEBOX_WARNING, nullptr, "Caprice32", text.c_str(), 3, buttons, nullptr };
+   int choice = 2;
+   if (SDL_ShowMessageBox(&data, &choice) < 0) return false;
+   if (choice == 1) return true;
+   if (choice == 2) return false;
+   std::string file = slot.file;
+   std::string ext = std::filesystem::path(file).extension().string();
+   for (auto& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+   if (file.empty() || ext != ".dsk") {
+      bool available = true;
+      file = filedialog_pick("dsk", std::string("Save disk of drive ") + name, "Disk images", "*.dsk", available, "", FileDialogMode::SAVE);
+      if (file.empty()) return false;
+   }
+   if (dsk_save(file, &d) != 0) { set_osd_message("Could not save the disc"); return false; }
+   return true;
+}
+
+static bool confirmBox(const std::string& text)
+{
+   const SDL_MessageBoxButtonData buttons[] = {
+      { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Yes" }, { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "No" } };
+   const SDL_MessageBoxData data = { SDL_MESSAGEBOX_INFORMATION, nullptr, "Caprice32", text.c_str(), 2, buttons, nullptr };
+   int choice = 0;
+   return SDL_ShowMessageBox(&data, &choice) >= 0 && choice == 1;
+}
+
+static void discCommand(int cmd)
+{
+   const int which = (cmd - GCMD_EJECT_A) % 2;   // 0 = A, 1 = B for all the paired commands
+   t_drive& d = which == 0 ? driveA : driveB;
+   t_slot& slot = which == 0 ? CPC.driveA : CPC.driveB;
+   const char* name = which == 0 ? "A" : "B";
+   switch (cmd) {
+      case GCMD_EJECT_A: case GCMD_EJECT_B:
+         if (d.tracks == 0) { set_osd_message(std::string("No disk in drive ") + name); break; }
+         if (!discMayGo(d, slot, name)) break;
+         dsk_eject(&d);
+         slot.file.clear();
+         slot.zip_index = 0;
+         set_osd_message(std::string("Disk ejected from drive ") + name);
+         break;
+      case GCMD_NEW_A: case GCMD_NEW_B:
+         if (!discMayGo(d, slot, name)) break;
+         dsk_eject(&d);
+         if (dsk_format(&d, 0) != 0) { set_osd_message("Could not create the disc"); break; }
+         slot.file.clear();
+         slot.zip_index = 0;
+         set_osd_message(std::string("New blank disc in drive ") + name);
+         break;
+      case GCMD_FORMAT_A: case GCMD_FORMAT_B:
+         if (d.tracks == 0) { set_osd_message(std::string("No disk in drive ") + name); break; }
+         if (!confirmBox(std::string("Format the disc in drive ") + name + "? All files on it are lost.")) break;
+         dsk_eject(&d);
+         if (dsk_format(&d, 0) != 0) { set_osd_message("Could not format the disc"); break; }
+         set_osd_message(std::string("Disc in drive ") + name + " formatted");
+         break;
+      case GCMD_FLIP_A: case GCMD_FLIP_B:
+         if (d.tracks == 0) { set_osd_message(std::string("No disk in drive ") + name); break; }
+         d.flipped = d.flipped ? 0 : 1;
+         set_osd_message(std::string("Disc in drive ") + name + (d.flipped ? ": side 2" : ": side 1"));
+         break;
+      case GCMD_EDIT_A: case GCMD_EDIT_B:
+         showDiscEditor(which);
+         break;
+   }
+}
+
 static void runGuiCommand(int cmd)
 {
    switch (cmd) {
@@ -2511,6 +2645,20 @@ static void runGuiCommand(int cmd)
          saveWithDialog("snap", "Save snapshot", "Snapshots", "*.sna", "", [](const std::string& f) {
             if (snapshot_save(f)) set_osd_message("Could not save the snapshot"); else set_osd_message("Snapshot saved"); });
          break;
+      case GCMD_EJECT_A: case GCMD_EJECT_B: case GCMD_NEW_A: case GCMD_NEW_B: case GCMD_FORMAT_A: case GCMD_FORMAT_B:
+      case GCMD_FLIP_A: case GCMD_FLIP_B: case GCMD_EDIT_A: case GCMD_EDIT_B:
+         discCommand(cmd);
+         break;
+      case GCMD_SWAP_AB: {
+         const unsigned trackA = driveA.current_track, trackB = driveB.current_track;
+         std::swap(driveA, driveB);
+         driveA.current_track = trackA;
+         driveB.current_track = trackB;
+         std::swap(CPC.driveA.file, CPC.driveB.file);
+         std::swap(CPC.driveA.zip_index, CPC.driveB.zip_index);
+         set_osd_message("Discs A: and B: swapped");
+         break;
+      }
       case GCMD_MEMTOOL:
          showGui(wGui::MenuItem::MEMORY_TOOL);
          break;
