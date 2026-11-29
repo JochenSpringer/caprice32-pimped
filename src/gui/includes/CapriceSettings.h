@@ -60,7 +60,7 @@ namespace wGui
         void BuildInput(CGroupBox* page);
         void BuildOther(CGroupBox* page);
         void BuildCommands(CGroupBox* page);
-        void AddCommand(CWindow* parent, int x, int y, const std::string& text, const std::string& key, bool emuKey, int value);
+        void AddCommand(CWindow* parent, int x, int y, const std::string& text, const std::string& key, bool emuKey, int value, int width = 118);
         bool RunCommand(const CMessageClient* source);
         struct CommandItem { CButton* button; bool emuKey; int value; };
         std::vector<CommandItem> m_commands;

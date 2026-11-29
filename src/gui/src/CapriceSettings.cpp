@@ -307,17 +307,17 @@ void CapriceSettings::LoadSettingsFile()
 }
 
 // Name of the image in a drive, shortened to fit the label
-static std::string DriveInfo(const t_slot& slot)
+static std::string DriveInfo(const t_slot& slot, size_t maxLen = 28)
 {
   if (slot.file.empty()) return "(empty)";
   std::string name = std::filesystem::path(slot.file).filename().string();
-  if (name.size() > 28) name = name.substr(0, 14) + "..." + name.substr(name.size() - 11);
+  if (name.size() > maxLen) name = name.substr(0, maxLen / 2) + "..." + name.substr(name.size() - (maxLen / 2 - 3));
   return name;
 }
 
-void CapriceSettings::AddCommand(CWindow* parent, int x, int y, const std::string& text, const std::string& key, bool emuKey, int value)
+void CapriceSettings::AddCommand(CWindow* parent, int x, int y, const std::string& text, const std::string& key, bool emuKey, int value, int width)
 {
-  CButton* button = AddButton(parent, x, y, 118, 16, text);
+  CButton* button = AddButton(parent, x, y, width, 16, text);
   m_commands.push_back({ button, emuKey, value });
   if (!key.empty()) {
     AddLabel(parent, x + 124, y + 3, key);
@@ -329,18 +329,12 @@ void CapriceSettings::BuildCommands(CGroupBox* page)
   const int W = 200, H = 286;
   const int dy = 20;
   // ---- Files ----
-  CGroupBox* files = AddGroup(page, 4, 2, W, H, "Disks, tapes, snapshots");
+  CGroupBox* files = AddGroup(page, 4, 2, W, H, "Disks and snapshots");
   int y = 2;
-  AddCommand(files, 8, y, "Load disk A...", "", false, GCMD_LOAD_A); y += dy;
-  AddCommand(files, 8, y, "Load disk B...", "", false, GCMD_LOAD_B); y += dy;
-  AddCommand(files, 8, y, "Save disk A...", "", false, GCMD_SAVE_A); y += dy;
-  AddCommand(files, 8, y, "Save disk B...", "", false, GCMD_SAVE_B); y += dy;
-  AddCommand(files, 8, y, "Next disk in zip", "S+F5", true, CAP32_NEXTDISKA); y += dy;
   AddLabel(files, 8, y, "A: " + DriveInfo(CPC.driveA)); y += 15;
   AddLabel(files, 8, y, "B: " + DriveInfo(CPC.driveB)); y += 17;
-  AddCommand(files, 8, y, "Insert tape...", "", false, GCMD_LOAD_TAPE); y += dy;
-  AddCommand(files, 8, y, "Play tape", "F4", true, CAP32_TAPEPLAY); y += dy;
-  y += 6;
+  AddCommand(files, 8, y, "Next disk in zip", "S+F5", true, CAP32_NEXTDISKA); y += dy;
+  y += 10;
   AddCommand(files, 8, y, "Load snapshot...", "", false, GCMD_LOAD_SNAP); y += dy;
   AddCommand(files, 8, y, "Save snapshot...", "", false, GCMD_SAVE_SNAP); y += dy;
   AddCommand(files, 8, y, "Quick snapshot", "S+F3", true, CAP32_SNAPSHOT); y += dy;
@@ -538,7 +532,7 @@ void CapriceSettings::BuildMemory(CGroupBox* page)
   m_pRamTotal = AddLabel(ram, 46, 90 - GY + 2, stdex::itoa(CPC.ram_size) + "K");
 
   m_sGroupName = "ROMs";
-  CGroupBox* roms = AddGroup(page, 188, 8, 415, 200, "ROM slots (0 = firmware, 1 = BASIC, 2-15 expansion)");
+  CGroupBox* roms = AddGroup(page, 188, 8, 415, 184, "ROM slots (0 = firmware, 1 = BASIC, 2-15 expansion)");
   for (unsigned int i = 0; i < 16; ++i) {
     const int col = (i < 8) ? 0 : 1;
     const int x = 8 + col * 202;
@@ -565,6 +559,22 @@ void CapriceSettings::BuildMemory(CGroupBox* page)
   m_pSysLower->SetWindowText(CPC.rom_lower.empty() ? SystemRomDefault(static_cast<int>(CPC.model), 0) : CPC.rom_lower);
   m_pSysBasic->SetWindowText(CPC.rom_basic.empty() ? SystemRomDefault(static_cast<int>(CPC.model), 1) : CPC.rom_basic);
   if (CPC.model == 3) { m_pSysLower->SetReadOnly(true); m_pSysBasic->SetReadOnly(true); }
+
+  // ---- Disks and tape: what is inserted, and the commands to change it ----
+  m_sGroupName = "Disks and tape";
+  CGroupBox* media = AddGroup(page, 2, 232, 601, 72, "Disks and tape");
+  AddLabel(media, 8, 4, "Drive A:");
+  AddEdit(media, 62, 2, 330, DriveInfo(CPC.driveA, 48), true, true);
+  AddCommand(media, 400, 2, "Load...", "", false, GCMD_LOAD_A, 94);
+  AddCommand(media, 500, 2, "Save...", "", false, GCMD_SAVE_A, 94);
+  AddLabel(media, 8, 23, "Drive B:");
+  AddEdit(media, 62, 21, 330, DriveInfo(CPC.driveB, 48), true, true);
+  AddCommand(media, 400, 21, "Load...", "", false, GCMD_LOAD_B, 94);
+  AddCommand(media, 500, 21, "Save...", "", false, GCMD_SAVE_B, 94);
+  AddLabel(media, 8, 42, "Tape:");
+  AddEdit(media, 62, 40, 330, DriveInfo(CPC.tape, 48), true, true);
+  AddCommand(media, 400, 40, "Insert...", "", false, GCMD_LOAD_TAPE, 94);
+  AddCommand(media, 500, 40, "Play (F4)", "", true, CAP32_TAPEPLAY, 94);
   if (!CPC.rom_lower.empty() || !CPC.rom_basic.empty()) m_pModel->SelectItem(4);
   m_sGroupName = "";
 }

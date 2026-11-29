@@ -805,13 +805,12 @@ void z80_OUT_handler (reg_pair port, byte val)
       // 8-bit hardware mod (Happy Computer 7/1986): the 8th data bit comes from PPI port C bit 5 (tape write line)
       const bool bit8 = CPC.printer_8bit && (PPI.portC & 0x20);
       if (pdfprinter_active()) {
-         if (pdfprinter_port_write(val, bit8)) { // PDF printer: data byte on the rising edge of the strobe bit
+         if (pdfprinter_port_write(val, bit8) && !CPC.snd_pp_device) { // PDF printer: data byte on the rising edge of the strobe bit (no needle noise with a Digiblaster on the port)
             printer_sound_note_char();
          }
       } else if (pfoPrinter) {
          if (!(CPC.printer_port & 0x80)) { // only grab data bytes; ignore the strobe signal
-            fputc(CPC.printer_port | (bit8 ? 0x80 : 0), pfoPrinter); // capture printer output to file
-            printer_sound_note_char();
+            fputc(CPC.printer_port | (bit8 ? 0x80 : 0), pfoPrinter); // capture printer output to file (no needle noise for a file)
             fflush(pfoPrinter);
          }
       }

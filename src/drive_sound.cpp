@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include "cap32.h"
 #include "disk.h"
+#include "drive_sound_data.h"
 #include "log.h"
 
 extern t_CPC CPC;
@@ -20,8 +21,10 @@ extern const unsigned PrinterSound_Samples;
 
 namespace {
 
-constexpr int RATE = 16000;   // same as the printer recording
-constexpr int STEP_GAP = RATE * 7 / 1000;       // 7 ms between two head steps
+constexpr int RATE = 22050;   // rate of the WinAPE drive recordings
+constexpr int PRINTER_RATE = 16000;
+constexpr int MOTOR_LEN = sizeof(DriveMotor_Data) / sizeof(DriveMotor_Data[0]);
+constexpr int SEEK_LEN = sizeof(DriveSeek_Data) / sizeof(DriveSeek_Data[0]);
 constexpr Uint32 IDLE_MS = 400;
 
 SDL_AudioDeviceID device = 0;
@@ -32,20 +35,11 @@ std::atomic<bool> motor{false};
 std::atomic<int> pendingSteps{0};
 std::atomic<int> volume{80};
 std::atomic<bool> printerOn{false};
-unsigned printerPos = 0;
 
-// synthesis state (audio thread only)
-unsigned long long sampleCount = 0;
-float lowNoise = 0.f, lowNoise2 = 0.f;
-int clickPos = -1;       // position inside the current click, -1 = none
-int gapCounter = 0;
-uint32_t rng = 12345;
-
-float noise()
-{
-  rng = rng * 1664525u + 1013904223u;
-  return static_cast<float>(static_cast<int32_t>(rng)) / 2147483648.f;
-}
+// playback state (audio thread only)
+int motorPos = 0;
+int seekPos = -1;        // position inside the seek sound, -1 = none
+double printerPos = 0.0;
 
 void SDLCALL callback(void*, Uint8* stream, int len)
 {
@@ -54,32 +48,25 @@ void SDLCALL callback(void*, Uint8* stream, int len)
   const bool m = motor.load();
   const float vol = volume.load() / 100.f;
   for (int i = 0; i < samples; ++i) {
-    float v = 0.f;
+    float s = 0.f;
     if (m) {
-      // spindle: low rumble plus a quiet bearing hum
-      lowNoise += 0.04f * (noise() - lowNoise);
-      lowNoise2 += 0.3f * (noise() - lowNoise2);
-      const float t = static_cast<float>(sampleCount) / RATE;
-      v += 0.55f * lowNoise + 0.05f * lowNoise2 + 0.06f * std::sin(6.2831853f * 96.f * t) + 0.03f * std::sin(6.2831853f * 192.f * t);
+      s += DriveMotor_Data[motorPos];
+      if (++motorPos >= MOTOR_LEN) motorPos = 0;
     }
-    // head step: short thump with a click
-    if (clickPos < 0 && gapCounter <= 0 && pendingSteps.load() > 0) {
-      pendingSteps.fetch_sub(1);
-      clickPos = 0;
-      gapCounter = STEP_GAP;
+    // head movement: the recorded seek noise once per movement
+    if (seekPos < 0 && pendingSteps.load() > 0) {
+      pendingSteps.store(0);
+      seekPos = 0;
     }
-    if (gapCounter > 0) --gapCounter;
-    if (clickPos >= 0) {
-      const float t = static_cast<float>(clickPos) / RATE;
-      const float env = std::exp(-t / 0.0022f);
-      v += 1.8f * env * (0.6f * noise() + 0.8f * std::sin(6.2831853f * 140.f * t));
-      if (++clickPos > RATE / 40) clickPos = -1;
+    if (seekPos >= 0) {
+      s += DriveSeek_Data[seekPos];
+      if (++seekPos >= SEEK_LEN) seekPos = -1;
     }
-    ++sampleCount;
-    float s = v * 5000.f * vol;
+    s *= vol;
     if (printerOn.load()) {
-      s += PrinterSound_Data[printerPos];
-      if (++printerPos >= PrinterSound_Samples) printerPos = 0;
+      s += PrinterSound_Data[static_cast<unsigned>(printerPos)];
+      printerPos += static_cast<double>(PRINTER_RATE) / RATE;
+      if (printerPos >= PrinterSound_Samples) printerPos = 0.0;
     }
     if (s > 32000.f) s = 32000.f;
     if (s < -32000.f) s = -32000.f;
