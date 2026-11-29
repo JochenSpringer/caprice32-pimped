@@ -2513,6 +2513,7 @@ static void showDiscEditor(int drive)
    const int pw = static_cast<int>(std::lround(DISCED_WIDTH * sscale)), ph = static_cast<int>(std::lround(DISCED_HEIGHT * sscale));
    const int lw = static_cast<int>(pw / dpiFactor + 0.5), lh = static_cast<int>(ph / dpiFactor + 0.5);
    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+   SDL_EventState(SDL_DROPFILE, SDL_ENABLE);   // files dropped on the window (must be on before the window is created)
    SDL_Window* window = SDL_CreateWindow("Caprice32 - Disc Editor", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, lw, lh, SDL_WINDOW_SHOWN | SDL_WINDOW_ALLOW_HIGHDPI);
    appicon_apply(window);
    SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, -1, 0) : nullptr;

@@ -26,6 +26,8 @@ constexpr int PRINTER_RATE = 16000;
 constexpr int MOTOR_LEN = sizeof(DriveMotor_Data) / sizeof(DriveMotor_Data[0]);
 constexpr int SEEK_LEN = sizeof(DriveSeek_Data) / sizeof(DriveSeek_Data[0]);
 constexpr Uint32 IDLE_MS = 400;
+constexpr Uint32 ACCESS_MS = 120;   // the drive sounds end this long after the last disc access
+constexpr float GAIN = 0.45f;       // the recordings are loud
 
 SDL_AudioDeviceID device = 0;
 bool openFailed = false;
@@ -46,7 +48,7 @@ void SDLCALL callback(void*, Uint8* stream, int len)
   int16_t* out = reinterpret_cast<int16_t*>(stream);
   const int samples = len / 2;
   const bool m = motor.load();
-  const float vol = volume.load() / 100.f;
+  const float vol = volume.load() / 100.f * GAIN;
   for (int i = 0; i < samples; ++i) {
     float s = 0.f;
     if (m) {
@@ -106,8 +108,8 @@ void drive_sound_update()
   static unsigned prevA = 0, prevB = 0;
   const bool on = CPC.drive_sound != 0;
   const Uint32 now = SDL_GetTicks();
-  const bool motorOn = on && FDC.motor && (driveA.tracks != 0 || driveB.tracks != 0);
-  motor.store(motorOn);
+  static Uint32 lastAccess = 0;
+  const bool busy = FDC.phase != CMD_PHASE;   // the controller is executing a command: the disc is being accessed
   volume.store(static_cast<int>(CPC.snd_volume));
   int steps = 0;
   if (on) {
@@ -117,6 +119,9 @@ void drive_sound_update()
   }
   prevA = driveA.current_track;
   prevB = driveB.current_track;
+  if (busy || steps > 0) lastAccess = now;
+  const bool motorOn = on && FDC.motor && (driveA.tracks != 0 || driveB.tracks != 0) && now - lastAccess < ACCESS_MS;
+  motor.store(motorOn);
   if (steps > 12) steps = 12;
   if (steps > 0) pendingSteps.fetch_add(steps);
   if (motorOn || pendingSteps.load() > 0 || printerOn.load()) {
