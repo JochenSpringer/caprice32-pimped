@@ -80,9 +80,9 @@ jobs:
       matrix:
         include:
           - arch: Apple-Silicon
-            runner: macos-14
+            runner: macos-15
           - arch: Intel
-            runner: macos-13
+            runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -109,7 +109,7 @@ jobs:
       - name: In OpenBSD-VM bauen
         uses: vmactions/openbsd-vm@v1
         with:
-          release: "7.6"
+          release: "7.8"
           usesh: true
           prepare: |
             pkg_add gmake sdl2 freetype libpng
