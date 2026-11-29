@@ -141,7 +141,6 @@ namespace wGui
         std::vector<CEditBox*> m_pRomButtons;   // one edit box per expansion ROM slot (type the path or use "...")
         CEditBox* m_pSysLower = nullptr;        // firmware (lower ROM) file
         CEditBox* m_pSysBasic = nullptr;        // BASIC (upper ROM 0) file
-        CButton* m_pSysDefault = nullptr;
         int m_baseModel = 2;                    // CPC model behind the entry "Customized"
         bool m_bSync = false;
         void SyncModelRoms(const CMessageClient* source);

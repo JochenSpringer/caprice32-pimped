@@ -522,7 +522,7 @@ void CapriceSettings::BuildMemory(CGroupBox* page)
   m_pRamTotal = AddLabel(ram, 46, 90 - GY + 2, stdex::itoa(CPC.ram_size) + "K");
 
   m_sGroupName = "ROMs";
-  CGroupBox* roms = AddGroup(page, 188, 8, 415, 200, "ROMs (expansion slots 0 to 15)");
+  CGroupBox* roms = AddGroup(page, 188, 8, 415, 200, "ROM slots (0 = firmware, 1 = BASIC, 2-15 expansion)");
   for (unsigned int i = 0; i < 16; ++i) {
     const int col = (i < 8) ? 0 : 1;
     const int x = 8 + col * 202;
@@ -533,8 +533,8 @@ void CapriceSettings::BuildMemory(CGroupBox* page)
     AddBrowse(roms, x + 154, y, edit, "rom", "Select ROM for slot " + stdex::itoa(static_cast<int>(i)), "ROM files", "*.rom;*.ROM;*.bin;*.BIN", FileDialogMode::OPEN, CPC.rom_path);
     m_pRomClear.push_back(AddButton(roms, x + 172, y, 14, 16, "x"));
   }
-  m_pRomDisableAll = AddButton(roms, 8, 156, 150, 16, "Disable all ROMs");
-  m_pRomDisableMost = AddButton(roms, 166, 156, 220, 16, "Disable all but 0 and 7");
+  m_pRomDisableAll = AddButton(roms, 8, 156, 150, 16, "Disable expansion ROMs");
+  m_pRomDisableMost = AddButton(roms, 166, 156, 220, 16, "Disable all but slot 7");
 
   m_sGroupName = "Cartridge";
   CGroupBox* cart = AddGroup(page, 2, 164, 181, 66, "Cartridge");
@@ -543,16 +543,11 @@ void CapriceSettings::BuildMemory(CGroupBox* page)
   m_pCartFile = AddEdit(cart, 36, 36 - GY - 1, 123, "");
   AddBrowse(cart, 161 - 2, 36 - GY - 1, m_pCartFile, "cart", "Select cartridge", "Cartridge", "*.cpr;*.CPR", FileDialogMode::OPEN, CPC.cart_path);
 
-  // ---- System ROMs: follow the CPC model (General > Options) until a file of your own is chosen ----
-  m_sGroupName = "System ROMs";
-  CGroupBox* sys = AddGroup(page, 2, 252, 601, 62, "System ROMs (set by the CPC model; your own file = Customized)");
-  AddLabel(sys, 8, 6, "Firmware:");
-  m_pSysLower = AddEdit(sys, 80, 2, 380, CPC.rom_lower.empty() ? SystemRomDefault(static_cast<int>(CPC.model)) : CPC.rom_lower);
-  AddBrowse(sys, 462, 2, m_pSysLower, "rom", "Select firmware (lower ROM)", "ROM files", "*.rom;*.ROM;*.bin;*.BIN", FileDialogMode::OPEN, CPC.rom_path);
-  AddLabel(sys, 8, 26, "BASIC:");
-  m_pSysBasic = AddEdit(sys, 80, 22, 380, CPC.rom_basic.empty() ? SystemRomDefault(static_cast<int>(CPC.model)) : CPC.rom_basic);
-  AddBrowse(sys, 462, 22, m_pSysBasic, "rom", "Select BASIC (upper ROM 0)", "ROM files", "*.rom;*.ROM;*.bin;*.BIN", FileDialogMode::OPEN, CPC.rom_path);
-  m_pSysDefault = AddButton(sys, 486, 2, 100, 36, "Defaults");
+  // Slots 0 and 1 hold firmware and BASIC; they follow the CPC model until a file of your own is chosen
+  m_pSysLower = m_pRomButtons[0];
+  m_pSysBasic = m_pRomButtons[1];
+  m_pSysLower->SetWindowText(CPC.rom_lower.empty() ? SystemRomDefault(static_cast<int>(CPC.model)) : CPC.rom_lower);
+  m_pSysBasic->SetWindowText(CPC.rom_basic.empty() ? SystemRomDefault(static_cast<int>(CPC.model)) : CPC.rom_basic);
   if (CPC.model == 3) { m_pSysLower->SetReadOnly(true); m_pSysBasic->SetReadOnly(true); }
   if (!CPC.rom_lower.empty() || !CPC.rom_basic.empty()) m_pModel->SelectItem(4);
   m_sGroupName = "";
@@ -778,7 +773,9 @@ void CapriceSettings::ApplyToCPC()
   if (CPC.model >= 2 && CPC.ram_size < 128) {
     CPC.ram_size = 128; // the 6128 has at least 128K
   }
-  for (size_t i = 0; i < m_pRomButtons.size(); ++i) {
+  CPC.rom_file[0].clear();
+  CPC.rom_file[1].clear();
+  for (size_t i = 2; i < m_pRomButtons.size(); ++i) {
     CPC.rom_file[i] = NormalizeRomName(m_pRomButtons[i]->GetWindowText());
   }
   {
@@ -904,17 +901,13 @@ bool CapriceSettings::HandleMessage(CMessage* pMessage)
               bHandled = true;
             } else if (source == m_pRomDisableAll || source == m_pRomDisableMost) {
               for (size_t i = 0; i < m_pRomButtons.size(); ++i) {
-                if (source == m_pRomDisableAll || (i != 0 && i != 7)) {
+                if (i >= 2 && (source == m_pRomDisableAll || i != 7)) {
                   m_pRomButtons[i]->SetWindowText("");
                 }
               }
               bHandled = true;
             }
-            if (source == m_pSysDefault) {
-              SetSystemRomDefaults(m_baseModel);
-              SyncModelRoms(m_pSysLower);
-              bHandled = true;
-            } else if (source == m_pButtonSaveAs) {
+            if (source == m_pButtonSaveAs) {
               SaveSettingsAs();
               bHandled = true;
             } else if (source == m_pButtonLoad) {
@@ -923,7 +916,8 @@ bool CapriceSettings::HandleMessage(CMessage* pMessage)
             }
             for (size_t i = 0; i < m_pRomButtons.size() && !bHandled; ++i) {
               if (source == m_pRomClear[i]) {
-                m_pRomButtons[i]->SetWindowText("");
+                if (i < 2) { SetSystemRomDefaults(m_baseModel); SyncModelRoms(m_pSysLower); }
+                else m_pRomButtons[i]->SetWindowText("");
                 bHandled = true;
               }
             }
