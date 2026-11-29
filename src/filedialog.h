@@ -19,4 +19,6 @@ void filedialog_set_dir(const std::string& kind, const std::string& dir_or_file)
 // Absolute names are used as they are, relative ones are looked up in dir.
 std::string filedialog_resolve(const std::string& dir, const std::string& name);
 
+void windows_set_dpi_aware();
+
 #endif

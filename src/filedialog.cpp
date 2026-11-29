@@ -207,3 +207,18 @@ std::string filedialog_pick(const std::string& kind, const std::string& title, c
   if (!result.empty()) filedialog_set_dir(kind, result);
   return result;
 }
+
+// Without this Windows scales the whole program on high-DPI screens (125 % ...), which makes the windows blurry
+void windows_set_dpi_aware() {
+#ifdef WINDOWS
+  HMODULE user32 = LoadLibraryA("user32.dll");
+  if (!user32) return;
+  typedef BOOL (WINAPI *SetCtxFn)(HANDLE);
+  SetCtxFn setCtx = reinterpret_cast<SetCtxFn>(reinterpret_cast<void*>(GetProcAddress(user32, "SetProcessDpiAwarenessContext")));
+  // -4 = DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+  if (setCtx && setCtx(reinterpret_cast<HANDLE>(static_cast<INT_PTR>(-4)))) return;
+  typedef BOOL (WINAPI *SetAwareFn)(void);
+  SetAwareFn setAware = reinterpret_cast<SetAwareFn>(reinterpret_cast<void*>(GetProcAddress(user32, "SetProcessDPIAware")));
+  if (setAware) setAware();
+#endif
+}

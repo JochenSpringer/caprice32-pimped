@@ -33,4 +33,5 @@ cp -R "$ROOT/resources" "$ROOT/rom" "$ROOT/licenses" "$PKG/"
 cp "$ROOT/cap32.cfg" "$ROOT/cap32.cfg.tmpl" "$ROOT/COPYING.txt" "$ROOT/README.md" "$ROOT/LIESMICH.md" "$PKG/"
 cp "$ROOT"/doc/*.md "$PKG/doc/"
 cp "$ROOT/packaging/cap32.sh" "$PKG/cap32" && chmod 755 "$PKG/cap32"
-echo "Fertig: $PKG   (starten: $PKG/cap32)"
+( cd "$OUT" && tar czf "$NAME.tar.gz" "$NAME" && sha256 "$NAME.tar.gz" > "$NAME.tar.gz.sha256" && rm -rf "$NAME" )
+echo "Fertig: $OUT/$NAME.tar.gz"

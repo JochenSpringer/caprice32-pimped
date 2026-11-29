@@ -73,10 +73,60 @@ jobs:
             out/*.zip
             out/*.sha256
 
+  macos:
+    name: macOS ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: Apple-Silicon
+            runner: macos-14
+          - arch: Intel
+            runner: macos-13
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Abhängigkeiten installieren
+        run: brew install sdl2 freetype libpng pkg-config dylibbundler
+
+      - name: Bauen und packen
+        run: bash packaging/build-macos.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caprice32-pimped-macos-${{ matrix.arch }}
+          path: |
+            out/*.tar.gz
+            out/*.sha256
+
+  openbsd:
+    name: OpenBSD (amd64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: In OpenBSD-VM bauen
+        uses: vmactions/openbsd-vm@v1
+        with:
+          release: "7.6"
+          usesh: true
+          prepare: |
+            pkg_add gmake sdl2 freetype libpng
+          run: |
+            sh packaging/build-openbsd.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caprice32-pimped-openbsd
+          path: |
+            out/*.tar.gz
+            out/*.sha256
+
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/pimped-v')
-    needs: [ linux, windows ]
+    needs: [ linux, windows, macos, openbsd ]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

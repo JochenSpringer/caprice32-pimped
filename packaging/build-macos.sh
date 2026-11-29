@@ -33,4 +33,12 @@ cp -R "$ROOT/resources" "$ROOT/rom" "$ROOT/licenses" "$PKG/"
 cp "$ROOT/cap32.cfg" "$ROOT/cap32.cfg.tmpl" "$ROOT/COPYING.txt" "$ROOT/README.md" "$ROOT/LIESMICH.md" "$PKG/"
 cp "$ROOT"/doc/*.md "$PKG/doc/"
 cp "$ROOT/packaging/cap32.sh" "$PKG/cap32" && chmod 755 "$PKG/cap32"
-echo "Fertig: $PKG   (starten: $PKG/cap32)"
+# Homebrew-Bibliotheken ins Paket legen, damit es auch ohne Homebrew läuft (brew install dylibbundler)
+if command -v dylibbundler >/dev/null 2>&1; then
+  ( cd "$PKG" && dylibbundler -of -b -cd -x ./cap32.bin -d ./libs -p @executable_path/libs >/dev/null )
+  for f in "$PKG"/libs/*.dylib "$PKG/cap32.bin"; do codesign --force -s - "$f" 2>/dev/null || true; done
+else
+  echo "Hinweis: dylibbundler fehlt - das Paket läuft nur mit installiertem Homebrew (sdl2, freetype, libpng)."
+fi
+( cd "$OUT" && tar czf "$NAME.tar.gz" "$NAME" && shasum -a 256 "$NAME.tar.gz" > "$NAME.tar.gz.sha256" && rm -rf "$NAME" )
+echo "Fertig: $OUT/$NAME.tar.gz"

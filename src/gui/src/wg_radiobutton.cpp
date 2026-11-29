@@ -17,6 +17,7 @@
 // Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 //
 #include "wg_radiobutton.h"
+#include <algorithm>
 #include "wg_application.h"
 
 namespace wGui
@@ -91,8 +92,14 @@ void CRadioButton::Draw() const
       }
       if (m_eRadioButtonState == CHECKED)
       {
-        SubRect.Grow(-2);
-        Painter.DrawRect(SubRect, true, COLOR_BLACK, COLOR_BLACK);
+        // check mark (same as the check boxes), drawn as lines so that it grows with the box
+        const int w = m_WindowRect.Width(), h = m_WindowRect.Height();
+        const int thick = std::max(1, w / 8);
+        const CPoint p1(w * 22 / 100, h * 52 / 100), p2(w * 42 / 100, h * 74 / 100), p3(w * 80 / 100, h * 26 / 100);
+        for (int t = 0; t < thick; ++t) {
+          Painter.DrawLine(CPoint(p1.XPos(), p1.YPos() + t), CPoint(p2.XPos(), p2.YPos() + t), COLOR_BLACK);
+          Painter.DrawLine(CPoint(p2.XPos(), p2.YPos() + t), CPoint(p3.XPos(), p3.YPos() + t), COLOR_BLACK);
+        }
         /*
         SDL_Rect SourceRect = m_WindowRect.SizeRect().SDLRect();
         SDL_Rect DestRect = SubRect.SDLRect();

@@ -83,7 +83,6 @@ namespace wGui
         void ShowPrinterPanel();
         void UpdateRamTotal();
         void UpdateValueLabels();
-        void OpenRomSlot(unsigned int slot);
         // "..." buttons next to an edit box: show the PC's file dialog
         struct BrowseItem { CButton* button; CEditBox* edit; std::string kind, title, filterName, patterns; FileDialogMode mode; std::string defaultDir; };
         CButton* AddBrowse(CWindow* parent, int x, int y, CEditBox* edit, const std::string& kind, const std::string& title,
@@ -139,7 +138,22 @@ namespace wGui
         RadioItem m_ram64{}, m_ram128{}, m_ram320{}, m_ram576{}, m_ram4m{};
         CheckItem m_silicon{};
         CLabel* m_pRamTotal = nullptr;
-        std::vector<CButton*> m_pRomButtons;
+        std::vector<CEditBox*> m_pRomButtons;   // one edit box per expansion ROM slot (type the path or use "...")
+        CEditBox* m_pSysLower = nullptr;        // firmware (lower ROM) file
+        CEditBox* m_pSysBasic = nullptr;        // BASIC (upper ROM 0) file
+        CButton* m_pSysDefault = nullptr;
+        int m_baseModel = 2;                    // CPC model behind the entry "Customized"
+        bool m_bSync = false;
+        void SyncModelRoms(const CMessageClient* source);
+        void SetSystemRomDefaults(int model);
+        static std::string SystemRomDefault(int model);
+        static std::string NormalizeRomName(const std::string& file);
+        CRadioButton* m_pHzDummy = nullptr;
+        RadioItem m_hz50{}, m_hz60{};
+        CButton* m_pButtonSaveAs = nullptr;
+        CButton* m_pButtonLoad = nullptr;
+        void SaveSettingsAs();
+        void LoadSettingsFile();
 
         // ---- Input ----
         CheckItem m_joystick{};

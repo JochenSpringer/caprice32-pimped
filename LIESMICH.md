@@ -17,6 +17,8 @@ Fertige Pakete unter **Releases** (rechts auf der Repository-Seite):
 
 - `caprice32-pimped-<version>-linux-x86_64.tar.gz` – Linux 64 Bit
 - `caprice32-pimped-<version>-windows-x64.zip` – Windows 64 Bit
+- `caprice32-pimped-<version>-macos-<arch>.tar.gz` – macOS (Apple Silicon und Intel)
+- `caprice32-pimped-<version>-openbsd-<arch>.tar.gz` – OpenBSD
 
 Zwischenstände: Reiter **Actions** › Lauf „Pakete (pimped)“ anklicken › unten bei *Artifacts* herunterladen.
 

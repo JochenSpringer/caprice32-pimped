@@ -44,9 +44,14 @@ CGroupBox::CGroupBox(const CRect& WindowRect, CWindow* pParent, std::string sTex
 		m_pFontEngine = Application().GetDefaultFontEngine();
 	}
 	m_ClientRect.Grow(-2);
-	m_ClientRect.SetTop(15);
 	m_pRenderedString.reset(new CRenderedString(
 		m_pFontEngine, sText, CRenderedString::VALIGN_TOP, CRenderedString::HALIGN_LEFT));
+	{
+		// the title may be taller than the default 15 pixels (big fonts): the contents start below it
+		CPoint Dims, Offset;
+		m_pRenderedString->GetMetrics(&Dims, &Offset, nullptr);
+		m_ClientRect.SetTop(Dims.YPos() + 3 > 15 ? Dims.YPos() + 3 : 15);
+	}
 	m_BackgroundColor = Application().GetDefaultBackgroundColor();
 	Application().MessageServer()->RegisterMessageClient(this, CMessage::KEYBOARD_KEYDOWN);
 	Draw();
@@ -63,12 +68,13 @@ void CGroupBox::Draw() const
 	if (m_pSDLSurface)
 	{
 		CPainter Painter(m_pSDLSurface, CPainter::PAINT_REPLACE);
-		CRect rect = CRect(0, 5, m_WindowRect.Width() - 2, m_WindowRect.Height() - 6);
+		CPoint Dims, Offset;
+		m_pRenderedString->GetMetrics(&Dims, &Offset, nullptr);
+		const int lineY = Dims.YPos() / 2 > 5 ? Dims.YPos() / 2 : 5; // frame line runs through the middle of the title
+		CRect rect = CRect(0, lineY, m_WindowRect.Width() - 2, m_WindowRect.Height() - 6);
         Painter.DrawRect(rect, false, m_BackgroundColor * 0.3);
         rect = rect + CPoint(1, 1);
         Painter.DrawRect(rect, false, m_BackgroundColor * 1.6);
-		CPoint Dims, Offset;
-		m_pRenderedString->GetMetrics(&Dims, &Offset, nullptr);
 		Painter.DrawRect(CRect(CPoint(6, 0), CPoint(14, 0) + Dims),
 			true, m_BackgroundColor, m_BackgroundColor);
 

@@ -638,6 +638,48 @@ bool CEditBox::HandleMessage(CMessage* pMessage)
 							m_SelStart = 0;
 						}
 						break;
+          case SDLK_a:
+            if (pKeyboardMessage->Modifiers & KMOD_CTRL) { m_SelStart = 0; m_SelLength = stdex::safe_static_cast<int>(sBuffer.length()); }
+            break;
+          case SDLK_c:
+          case SDLK_x:
+            if (pKeyboardMessage->Modifiers & KMOD_CTRL)
+            {
+              std::string::size_type from = (m_SelLength < 0) ? m_SelStart + m_SelLength : m_SelStart;
+              std::string::size_type len = static_cast<std::string::size_type>(abs(m_SelLength));
+              std::string text = (len == 0) ? sBuffer : sBuffer.substr(from, len);
+              SDL_SetClipboardText(text.c_str());
+              if (pKeyboardMessage->Key == SDLK_x)
+              {
+                if (len == 0) { sBuffer.clear(); m_SelStart = 0; } else { SelDelete(&sBuffer); }
+              }
+            }
+            break;
+          case SDLK_v:
+          case SDLK_INSERT:
+            if (((pKeyboardMessage->Modifiers & KMOD_CTRL) && pKeyboardMessage->Key == SDLK_v) ||
+                ((pKeyboardMessage->Modifiers & KMOD_SHIFT) && pKeyboardMessage->Key == SDLK_INSERT))
+            {
+              char* clip = SDL_GetClipboardText();
+              if (clip)
+              {
+                std::string text;
+                for (const char* c = clip; *c; ++c)
+                {
+                  if (*c == '\r' || *c == '\n' || *c == '\t') { if (!text.empty() && text.back() != ' ') text += ' '; continue; }
+                  if (static_cast<unsigned char>(*c) < 32) continue;
+                  text += *c;
+                }
+                SDL_free(clip);
+                while (!text.empty() && text.back() == ' ') text.pop_back();
+                // paths copied in Windows Explorer are often wrapped in quotes
+                if (text.size() >= 2 && text.front() == '"' && text.back() == '"') text = text.substr(1, text.size() - 2);
+                SelDelete(&sBuffer);
+                sBuffer.insert(m_SelStart, text);
+                m_SelStart += text.length();
+              }
+            }
+            break;
           case SDLK_ESCAPE:  // intentional fall through
           case SDLK_TAB:
             // Not for us - let parent handle it

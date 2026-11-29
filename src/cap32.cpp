@@ -1052,6 +1052,21 @@ void print (byte *pbAddr, const char *pchStr, bool bolColour)
    }
 }
 
+// Loads one 16K system ROM (lower ROM or BASIC) from a custom file; 32K files (OS + BASIC) give the matching half
+static bool load_system_rom(const std::string& name, byte* dest, int part)
+{
+   std::string file = filedialog_resolve(CPC.rom_path, name);
+   FILE* f = fopen(file.c_str(), "rb");
+   if (!f) { LOG_ERROR("Couldn't open ROM file '" << file << "'"); return false; }
+   fseek(f, 0, SEEK_END);
+   long size = ftell(f);
+   fseek(f, (size >= 2 * 16384) ? part * 16384L : 0L, SEEK_SET);
+   bool ok = fread(dest, 16384, 1, f) == 1;
+   fclose(f);
+   if (!ok) LOG_ERROR("Couldn't read ROM file '" << file << "'");
+   return ok;
+}
+
 int emulator_patch_ROM ()
 {
    byte *pbPtr;
@@ -1066,6 +1081,8 @@ int emulator_patch_ROM ()
          }
          pbROMlo = pbROM;
          fclose(pfileObject);
+         if (!CPC.rom_lower.empty()) load_system_rom(CPC.rom_lower, pbROM, 0);
+         if (!CPC.rom_basic.empty()) load_system_rom(CPC.rom_basic, pbROM + 16384, 1);
       } else {
          LOG_ERROR("Couldn't open ROM file '" << romFilename << "'");
          return ERR_CPC_ROM_MISSING;
@@ -2034,6 +2051,8 @@ void loadConfiguration (t_CPC &CPC, const std::string& configFilename)
       sprintf(chRomId, "slot%02d", iRomNum); // build ROM ID
       CPC.rom_file[iRomNum] = conf.getStringValue("rom", chRomId, "");
    }
+   CPC.rom_lower = conf.getStringValue("rom", "rom_lower", "");
+   CPC.rom_basic = conf.getStringValue("rom", "rom_basic", "");
    CPC.rom_mf2 = conf.getStringValue("rom", "rom_mf2", "");
 
    CPC.cartridge.file = CPC.rom_path + "/system.cpr"; // Only default path defined. Needed for CPC6128+
@@ -2125,6 +2144,8 @@ bool saveConfiguration (t_CPC &CPC, const std::string& configFilename)
       sprintf(chRomId, "slot%02d", iRomNum); // build ROM ID
       conf.setStringValue("rom", chRomId, CPC.rom_file[iRomNum]);
    }
+   conf.setStringValue("rom", "rom_lower", CPC.rom_lower);
+   conf.setStringValue("rom", "rom_basic", CPC.rom_basic);
    conf.setStringValue("rom", "rom_mf2", CPC.rom_mf2);
 
    return conf.saveToFile(configFilename);
@@ -2217,18 +2238,21 @@ int g_settingsPage = 0;
 int g_pendingEmuKey = 0;
 int g_pendingCommand = 0;
 std::string g_cartToLoad;
+std::string g_settingsToLoad;
 bool g_showSettingsRequested = false;
 
 // Applies what the settings window changed (same logic as the old options dialog)
 static void applySettingsChanges(const t_CPC& old)
 {
    bool reinit = CPC.model != old.model || CPC.ram_size != old.ram_size ||
-                 CPC.keyboard != old.keyboard || CPC.kbd_layout != old.kbd_layout;
+                 CPC.keyboard != old.keyboard || CPC.kbd_layout != old.kbd_layout ||
+                 CPC.rom_lower != old.rom_lower || CPC.rom_basic != old.rom_basic;
    for (int i = 0; i < 16; i++) {
       if (CPC.rom_file[i] != old.rom_file[i]) reinit = true;
    }
    if (CPC.mf2 != old.mf2 || CPC.rom_mf2 != old.rom_mf2 || CPC.m4 != old.m4 || CPC.m4_rom != old.m4_rom || CPC.m4_root != old.m4_root) reinit = true;
    if (reinit) emulator_init();
+   else if (CPC.jumpers != old.jumpers) emulator_reset(); // the firmware reads the 50/60 Hz link at start
    if (!g_cartToLoad.empty()) {
       if (CPC.model == 3) {
          CPC.cartridge.file = g_cartToLoad;
@@ -2276,6 +2300,7 @@ void showSettings()
 {
    t_CPC old = CPC;
    g_cartToLoad.clear();
+   g_settingsToLoad.clear();
    SDL_SetRelativeMouseMode(SDL_bool(false));
    ShowCursor(true);
    bool accepted = false, save = false;
@@ -2300,7 +2325,7 @@ void showSettings()
    if (SDL_GetDisplayUsableBounds(0, &usable) == 0) {
       const double uw = usable.w * dpiFactor, uh = usable.h * dpiFactor;
       for (int sc = 2; sc <= 3; ++sc) {
-         if (uh >= SETTINGS_HEIGHT * sc + 80 && uw >= SETTINGS_WIDTH * sc + 40) sscale = sc;
+         if (uh >= SETTINGS_HEIGHT * sc + 40 && uw >= SETTINGS_WIDTH * sc + 20) sscale = sc;
       }
    }
    g_settingsScale = sscale;
@@ -2333,7 +2358,14 @@ void showSettings()
    if (surface) SDL_FreeSurface(surface);
    if (renderer) SDL_DestroyRenderer(renderer);
    if (window) SDL_DestroyWindow(window);
-   if (accepted) {
+   if (accepted && !g_settingsToLoad.empty()) {
+      // "Load..." in the settings window: replaces the whole configuration by the chosen file
+      std::string file = g_settingsToLoad;
+      g_settingsToLoad.clear();
+      loadConfiguration(CPC, file);
+      applySettingsChanges(old);
+      set_osd_message("Settings loaded: " + std::filesystem::path(file).filename().string());
+   } else if (accepted) {
       applySettingsChanges(old);
       if (save) {
          std::string file = getConfigurationFilename(true);
@@ -3093,6 +3125,7 @@ int cap32_main (int argc, char **argv)
    }
    parseArguments(argc, argv, slot_list, args);
 
+   windows_set_dpi_aware();
 #ifdef SDL_HINT_WINDOWS_DPI_AWARENESS
    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
 #endif

@@ -41,7 +41,7 @@ class InputMapper;
 //#define DEBUG_TAPE
 //#define DEBUG_Z80
 
-#define VERSION_STRING "v4.7.5"
+#define VERSION_STRING "v4.7.7"
 
 #ifndef _MAX_PATH
  #ifdef _POSIX_PATH_MAX
@@ -304,6 +304,8 @@ class t_CPC {
 
    std::string rom_path;
    std::string rom_file[16];
+   std::string rom_lower;          // firmware (lower ROM) file; empty = the one of the CPC model
+   std::string rom_basic;          // BASIC (upper ROM 0) file; empty = the one of the CPC model
    std::string rom_mf2;
 
    std::string current_snap_path; // Last used snapshot path in the file dialog.
@@ -452,6 +454,7 @@ bool driveAltered();
 void emulator_reset();
 int  emulator_init();
 extern bool g_showSettingsRequested;
+extern std::string g_settingsToLoad;   // settings file chosen with "Load..." in the settings window
 // Commands chosen in the settings window; they run in the emulator loop after the window closed
 extern int g_pendingEmuKey;   // a CAP32_* key code, handled exactly as if its function key was pressed
 extern int g_pendingCommand;  // one of GuiCommand

@@ -85,3 +85,11 @@ schließt das Fenster und wird dann ausgeführt. Das Fenster wird mit ganzzahlig
 
 `resources/caprice32.ico` wird in cap32.exe eingebettet (cap32.rc, windres). Zur Laufzeit
 setzt `appicon_apply()` das Fenstersymbol (SDL), auch unter Linux.
+
+## v4.7.7
+
+- Alle Auswahlfelder (auch die runden) zeigen einen Haken.
+- CPC-Modell wählt Firmware und BASIC (Memory > System ROMs). Eigene Dateien dort: Modell zeigt "Customized".
+- Pfadfelder sind editierbar (Strg+V / Umschalt+Einfg fügt aus der Zwischenablage ein, Strg+C/X/A).
+- Save as... / Load... (unten): Einstellungen unter eigenem Namen im Ordner Settings neben cap32.cfg.
+- Display: Bildwiederholrate 50/60 Hz (Link LK4, wirkt nach Reset; wird automatisch ausgelöst).

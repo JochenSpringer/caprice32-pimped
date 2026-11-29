@@ -182,6 +182,7 @@ bool CapriceSettings::HandleBrowse(const CMessageClient* source)
       box->SetModal(true);
     } else if (!result.empty()) {
       b.edit->SetWindowText(result);
+      SyncModelRoms(b.edit);
     }
     return true;
   }
@@ -228,6 +229,8 @@ CapriceSettings::CapriceSettings(const CRect& WindowRect, CWindow* pParent, CFon
 
   const int by = PAGE_Y + PAGE_H + 8;
   m_pButtonHelp   = AddButton(this, PAGE_X, by, 60, 16, "Help");
+  m_pButtonSaveAs = AddButton(this, PAGE_X + 70, by, 100, 16, "Save as...");
+  m_pButtonLoad   = AddButton(this, PAGE_X + 180, by, 100, 16, "Load...");
   m_pButtonSave   = AddButton(this, SETTINGS_WIDTH - 5 - 3 * 70 - 10, by, 60, 16, "Save");
   m_pButtonCancel = AddButton(this, SETTINGS_WIDTH - 5 - 2 * 70 - 5, by, 60, 16, "Cancel");
   m_pButtonOk     = AddButton(this, SETTINGS_WIDTH - 5 - 70, by, 60, 16, "OK");
@@ -257,6 +260,45 @@ void CapriceSettings::SelectPage(unsigned int index)
 // ============================================================================================
 // Page 7: Commands (load/save, reset, quit and everything that was only reachable by function keys)
 // ============================================================================================
+
+static std::string SettingsFolder()
+{
+  std::filesystem::path dir = std::filesystem::path(getConfigurationFilename(true)).parent_path() / "Settings";
+  std::error_code ec;
+  std::filesystem::create_directories(dir, ec);
+  return dir.string();
+}
+
+void CapriceSettings::SaveSettingsAs()
+{
+  bool available = true;
+  std::string file = filedialog_pick("settings", "Save settings as", "Caprice32 settings", "*.cfg", available, SettingsFolder(), FileDialogMode::SAVE);
+  if (!available) {
+    CMessageBox* box = new CMessageBox(CRect(CPoint(S(SETTINGS_WIDTH / 2 - 160), S(150)), S(320), S(70)), this, nullptr, "File dialog",
+                                       "No file dialog found (install zenity).", CMessageBox::BUTTON_OK);
+    box->SetModal(true);
+    return;
+  }
+  if (file.empty()) return;
+  if (std::filesystem::path(file).extension().empty()) file += ".cfg";
+  t_CPC current = CPC;
+  ApplyToCPC();
+  const bool ok = saveConfiguration(CPC, file);
+  CPC = current;   // saving does not change what is in use; OK/Save of this window does
+  CMessageBox* box = new CMessageBox(CRect(CPoint(S(SETTINGS_WIDTH / 2 - 160), S(150)), S(320), S(70)), this, nullptr, "Settings",
+                                     ok ? "Saved: " + std::filesystem::path(file).filename().string() : "Could not save the file.", CMessageBox::BUTTON_OK);
+  box->SetModal(true);
+}
+
+void CapriceSettings::LoadSettingsFile()
+{
+  bool available = true;
+  std::string file = filedialog_pick("settings", "Load settings", "Caprice32 settings", "*.cfg", available, SettingsFolder(), FileDialogMode::OPEN);
+  if (!available || file.empty()) return;
+  g_settingsToLoad = file;
+  m_bAccepted = true;
+  CloseFrame();
+}
 
 void CapriceSettings::AddCommand(CWindow* parent, int x, int y, const std::string& text, const std::string& key, bool emuKey, int value)
 {
@@ -343,7 +385,8 @@ void CapriceSettings::BuildGeneral(CGroupBox* page)
   m_sGroupName = "Options";
   CGroupBox* options = AddGroup(page, 364, 2, 237, 70, "Options");
   AddLabel(options, 8, 4, "CPC model:");
-  m_pModel = AddDropDown(options, 70, 2, 159, { "CPC 464", "CPC 664", "CPC 6128", "CPC 6128+" }, static_cast<int>(CPC.model));
+  m_pModel = AddDropDown(options, 70, 2, 159, { "CPC 464", "CPC 664", "CPC 6128", "CPC 6128+", "Customized" }, static_cast<int>(CPC.model));
+  m_baseModel = static_cast<int>(CPC.model);
   m_bInitialPlus = (CPC.model == 3);
   m_plus = AddCheck(options, 12, 28, "Enable Plus Features", m_bInitialPlus);
 
@@ -407,14 +450,17 @@ void CapriceSettings::BuildDisplay(CGroupBox* page)
 
   // ---- Screen ----
   m_sGroupName = "Screen";
-  CGroupBox* screen = AddGroup(page, 316, 30, 288, 86, "Screen");
+  CGroupBox* screen = AddGroup(page, 316, 30, 288, 104, "Screen");
   m_fullscreen = AddCheck(screen, 10, 6, "Full screen", CPC.scr_window == 0);
   m_led = AddCheck(screen, 10, 26, "On-screen drive LED", CPC.scr_led == 1);
   m_fps = AddCheck(screen, 10, 46, "Show emulation speed", CPC.scr_fps == 1);
+  AddLabel(screen, 10, 68, "Refresh rate (LK4):");
+  m_hz50 = AddRadio(screen, 130, 66, "50 Hz", (CPC.jumpers & 0x10) != 0);
+  m_hz60 = AddRadio(screen, 200, 66, "60 Hz", (CPC.jumpers & 0x10) == 0);
 
   // ---- Brightness ----
   m_sGroupName = "Brightness";
-  CGroupBox* bright = AddGroup(page, 316, 124, 288, 42, "Brightness");
+  CGroupBox* bright = AddGroup(page, 316, 142, 288, 46, "Brightness");
   m_pBrightness = AddSlider(bright, 10, 2, 220, 5, 15, 1, static_cast<int>(CPC.scr_intensity));
   char text[8];
   snprintf(text, sizeof(text), "%2.1f", CPC.scr_intensity / 10.0);
@@ -467,7 +513,7 @@ void CapriceSettings::BuildSound(CGroupBox* page)
 void CapriceSettings::BuildMemory(CGroupBox* page)
 {
   m_sGroupName = "RAM";
-  CGroupBox* ram = AddGroup(page, 2, 8, 181, 150, "RAM");
+  CGroupBox* ram = AddGroup(page, 2, 8, 181, 152, "RAM");
   m_ram64 = AddRadio(ram, 10, 12 - GY + 2, "64K", CPC.ram_size == 64);
   m_ram128 = AddRadio(ram, 10, 29 - GY + 2, "128K", CPC.ram_size == 128);
   m_ram320 = AddRadio(ram, 10, 46 - GY + 2, "64K + 256K RAM Expansion", CPC.ram_size == 320);
@@ -476,25 +522,39 @@ void CapriceSettings::BuildMemory(CGroupBox* page)
   m_pRamTotal = AddLabel(ram, 46, 90 - GY + 2, stdex::itoa(CPC.ram_size) + "K");
 
   m_sGroupName = "ROMs";
-  CGroupBox* roms = AddGroup(page, 188, 8, 415, 241, "ROMs (expansion slots 0 to 15)");
+  CGroupBox* roms = AddGroup(page, 188, 8, 415, 200, "ROMs (expansion slots 0 to 15)");
   for (unsigned int i = 0; i < 16; ++i) {
     const int col = (i < 8) ? 0 : 1;
     const int x = 8 + col * 202;
-    const int y = 4 + 20 * static_cast<int>(i % 8);
+    const int y = 2 + 19 * static_cast<int>(i % 8);
     AddLabel(roms, x, y + 2, stdex::itoa(static_cast<int>(i)));
-    CButton* button = AddButton(roms, x + 18, y, 154, 16, CPC.rom_file[i].empty() ? "..." : CPC.rom_file[i]);
-    m_pRomButtons.push_back(button);
-    m_pRomClear.push_back(AddButton(roms, x + 174, y, 14, 16, "x"));
+    CEditBox* edit = AddEdit(roms, x + 18, y, 135, CPC.rom_file[i]);
+    m_pRomButtons.push_back(edit);
+    AddBrowse(roms, x + 154, y, edit, "rom", "Select ROM for slot " + stdex::itoa(static_cast<int>(i)), "ROM files", "*.rom;*.ROM;*.bin;*.BIN", FileDialogMode::OPEN, CPC.rom_path);
+    m_pRomClear.push_back(AddButton(roms, x + 172, y, 14, 16, "x"));
   }
-  m_pRomDisableAll = AddButton(roms, 8, 190, 150, 16, "Disable all ROMs");
-  m_pRomDisableMost = AddButton(roms, 166, 190, 220, 16, "Disable all but 0 and 7");
+  m_pRomDisableAll = AddButton(roms, 8, 156, 150, 16, "Disable all ROMs");
+  m_pRomDisableMost = AddButton(roms, 166, 156, 220, 16, "Disable all but 0 and 7");
 
   m_sGroupName = "Cartridge";
-  CGroupBox* cart = AddGroup(page, 2, 164, 181, 57, "Cartridge");
+  CGroupBox* cart = AddGroup(page, 2, 164, 181, 66, "Cartridge");
   m_cart = AddCheck(cart, 11, 16 - GY + 1, "Insert cartridge", false);
   AddLabel(cart, 12, 36 - GY + 2, "File:");
   m_pCartFile = AddEdit(cart, 36, 36 - GY - 1, 123, "");
   AddBrowse(cart, 161 - 2, 36 - GY - 1, m_pCartFile, "cart", "Select cartridge", "Cartridge", "*.cpr;*.CPR", FileDialogMode::OPEN, CPC.cart_path);
+
+  // ---- System ROMs: follow the CPC model (General > Options) until a file of your own is chosen ----
+  m_sGroupName = "System ROMs";
+  CGroupBox* sys = AddGroup(page, 2, 252, 601, 62, "System ROMs (set by the CPC model; your own file = Customized)");
+  AddLabel(sys, 8, 6, "Firmware:");
+  m_pSysLower = AddEdit(sys, 80, 2, 380, CPC.rom_lower.empty() ? SystemRomDefault(static_cast<int>(CPC.model)) : CPC.rom_lower);
+  AddBrowse(sys, 462, 2, m_pSysLower, "rom", "Select firmware (lower ROM)", "ROM files", "*.rom;*.ROM;*.bin;*.BIN", FileDialogMode::OPEN, CPC.rom_path);
+  AddLabel(sys, 8, 26, "BASIC:");
+  m_pSysBasic = AddEdit(sys, 80, 22, 380, CPC.rom_basic.empty() ? SystemRomDefault(static_cast<int>(CPC.model)) : CPC.rom_basic);
+  AddBrowse(sys, 462, 22, m_pSysBasic, "rom", "Select BASIC (upper ROM 0)", "ROM files", "*.rom;*.ROM;*.bin;*.BIN", FileDialogMode::OPEN, CPC.rom_path);
+  m_pSysDefault = AddButton(sys, 486, 2, 100, 36, "Defaults");
+  if (CPC.model == 3) { m_pSysLower->SetReadOnly(true); m_pSysBasic->SetReadOnly(true); }
+  if (!CPC.rom_lower.empty() || !CPC.rom_basic.empty()) m_pModel->SelectItem(4);
   m_sGroupName = "";
 }
 
@@ -513,24 +573,49 @@ void CapriceSettings::UpdateRamTotal()
   m_pRamTotal->SetWindowText(stdex::itoa(kb) + "K");
 }
 
-void CapriceSettings::OpenRomSlot(unsigned int slot)
+std::string CapriceSettings::SystemRomDefault(int model)
 {
-  bool available = true;
-  std::string file = filedialog_pick("rom", "Select ROM for slot " + stdex::itoa(static_cast<int>(slot)), "ROM files",
-                                     "*.rom;*.ROM;*.bin;*.BIN", available, CPC.rom_path);
-  if (available) {
-    if (!file.empty()) {
-      // files in the ROM folder are stored by name, all others with their full path
-      std::string romDir = CPC.rom_path;
-      std::error_code ec;
-      if (std::filesystem::equivalent(std::filesystem::path(file).parent_path(), std::filesystem::path(romDir), ec) && !ec) {
-        file = std::filesystem::path(file).filename().string();
-      }
-      m_pRomButtons.at(slot)->SetWindowText(file);
-    }
-    return;
+  static const char* names[4] = { "cpc464.rom", "cpc664.rom", "cpc6128.rom", "system.cpr" };
+  return names[model < 0 || model > 3 ? 2 : model];
+}
+
+// Files in the ROM folder are stored by name, all others with their full path
+std::string CapriceSettings::NormalizeRomName(const std::string& file)
+{
+  if (file.empty()) return file;
+  std::error_code ec;
+  std::filesystem::path p(file);
+  if (p.has_parent_path() && std::filesystem::equivalent(p.parent_path(), std::filesystem::path(CPC.rom_path), ec) && !ec) {
+    return p.filename().string();
   }
-  new CapriceRomSlots(CRect(CPoint(S(SETTINGS_WIDTH / 2 - 125), S(40)), S(250), S(200)), this, nullptr, "", static_cast<int>(slot), m_pRomButtons.at(slot));
+  return file;
+}
+
+void CapriceSettings::SetSystemRomDefaults(int model)
+{
+  m_pSysLower->SetWindowText(SystemRomDefault(model));
+  m_pSysBasic->SetWindowText(SystemRomDefault(model));
+  m_pSysLower->SetReadOnly(model == 3);
+  m_pSysBasic->SetReadOnly(model == 3);
+}
+
+// The model sets the system ROMs; own ROM files set the model entry to "Customized"
+void CapriceSettings::SyncModelRoms(const CMessageClient* source)
+{
+  if (m_bSync || !m_pModel || !m_pSysLower) return;
+  m_bSync = true;
+  if (source == m_pModel) {
+    const int idx = m_pModel->GetSelectedIndex();
+    if (idx >= 0 && idx < 4) {
+      m_baseModel = idx;
+      SetSystemRomDefaults(idx);
+    }
+  } else if (source == m_pSysLower || source == m_pSysBasic) {
+    const std::string def = SystemRomDefault(m_baseModel);
+    const bool custom = m_baseModel != 3 && (m_pSysLower->GetWindowText() != def || m_pSysBasic->GetWindowText() != def);
+    m_pModel->SelectItem(custom ? 4 : static_cast<unsigned int>(m_baseModel));
+  }
+  m_bSync = false;
 }
 
 // ============================================================================================
@@ -673,6 +758,7 @@ void CapriceSettings::ApplyToCPC()
   CPC.display_every = static_cast<unsigned int>(m_pDisplayEvery->GetSelectedIndex() + 1);
   CPC.auto_pause = Checked(m_autoPause) ? 1 : 0;
   int model = m_pModel->GetSelectedIndex();
+  if (model == 4) model = m_baseModel;   // "Customized": the hardware stays that of the base model
   if (Checked(m_plus) != m_bInitialPlus) {
     // the Plus checkbox was changed: it decides between CPC 6128+ and 6128
     model = Checked(m_plus) ? 3 : (model == 3 ? 2 : model);
@@ -693,8 +779,13 @@ void CapriceSettings::ApplyToCPC()
     CPC.ram_size = 128; // the 6128 has at least 128K
   }
   for (size_t i = 0; i < m_pRomButtons.size(); ++i) {
-    const std::string name = m_pRomButtons[i]->GetWindowText();
-    CPC.rom_file[i] = (name == "...") ? "" : name;
+    CPC.rom_file[i] = NormalizeRomName(m_pRomButtons[i]->GetWindowText());
+  }
+  {
+    const std::string def = SystemRomDefault(static_cast<int>(CPC.model));
+    const std::string lower = m_pSysLower->GetWindowText(), basic = m_pSysBasic->GetWindowText();
+    CPC.rom_lower = (CPC.model == 3 || lower == def) ? "" : NormalizeRomName(lower);
+    CPC.rom_basic = (CPC.model == 3 || basic == def) ? "" : NormalizeRomName(basic);
   }
 
   // ---- Display ----
@@ -709,6 +800,7 @@ void CapriceSettings::ApplyToCPC()
   CPC.scr_fps = Checked(m_fps) ? 1 : 0;
   CPC.scr_window = Checked(m_fullscreen) ? 0 : 1;
   CPC.scr_led = Checked(m_led) ? 1 : 0;
+  CPC.jumpers = (CPC.jumpers & ~0x10u) | (Checked(m_hz60) ? 0u : 0x10u);   // 50/60 Hz link as read by the firmware (needs a reset)
 
   // ---- Sound ----
   CPC.snd_enabled = Checked(m_soundSdl) ? 1 : 0;
@@ -813,17 +905,25 @@ bool CapriceSettings::HandleMessage(CMessage* pMessage)
             } else if (source == m_pRomDisableAll || source == m_pRomDisableMost) {
               for (size_t i = 0; i < m_pRomButtons.size(); ++i) {
                 if (source == m_pRomDisableAll || (i != 0 && i != 7)) {
-                  m_pRomButtons[i]->SetWindowText("...");
+                  m_pRomButtons[i]->SetWindowText("");
                 }
               }
               bHandled = true;
             }
+            if (source == m_pSysDefault) {
+              SetSystemRomDefaults(m_baseModel);
+              SyncModelRoms(m_pSysLower);
+              bHandled = true;
+            } else if (source == m_pButtonSaveAs) {
+              SaveSettingsAs();
+              bHandled = true;
+            } else if (source == m_pButtonLoad) {
+              LoadSettingsFile();
+              bHandled = true;
+            }
             for (size_t i = 0; i < m_pRomButtons.size() && !bHandled; ++i) {
-              if (source == m_pRomButtons[i]) {
-                OpenRomSlot(static_cast<unsigned int>(i));
-                bHandled = true;
-              } else if (source == m_pRomClear[i]) {
-                m_pRomButtons[i]->SetWindowText("...");
+              if (source == m_pRomClear[i]) {
+                m_pRomButtons[i]->SetWindowText("");
                 bHandled = true;
               }
             }
@@ -836,6 +936,7 @@ bool CapriceSettings::HandleMessage(CMessage* pMessage)
         if (pMessage->Source() == m_pNavigationBar) {
           SelectPage(m_pNavigationBar->getSelectedIndex());
         } else {
+          SyncModelRoms(pMessage->Source());
           UpdateValueLabels();
           UpdateRamTotal();
           if (m_pPanelPdf) {
