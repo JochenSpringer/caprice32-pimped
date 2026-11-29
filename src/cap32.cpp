@@ -1258,6 +1258,11 @@ int emulator_init ()
    for (iRomNum = 0; iRomNum < 16; iRomNum++) { // loop for ROMs 0-15
       if (!CPC.rom_file[iRomNum].empty()) { // is a ROM image specified for this slot?
          std::string rom_file = CPC.rom_file[iRomNum];
+         if (CPC.m4 && !CPC.m4_rom.empty() && filedialog_resolve(CPC.rom_path, rom_file) == filedialog_resolve(CPC.rom_path, CPC.m4_rom)) {
+           // The M4 board brings its own ROM (slot 6). A second copy would answer too and, in slot 7, replace AMSDOS.
+           if (iRomNum != 7 || CPC.model == 0) continue;
+           rom_file = "amsdos.rom";
+         }
          if (rom_file == "DEFAULT") {
            // On 464, there's no AMSDOS by default.
            // We still allow users to override this if they want.
@@ -1362,7 +1367,19 @@ int emulator_init ()
          memmap_ROM[6] = data;
          m4_set_root(CPC.m4_root.c_str());
          m4_set_log(static_cast<int>(CPC.m4_log));
-         m4_patch_drive_switch(data); // |A and |B always switch to the floppy drives
+         // |A and |B switch to the floppy drives - only patched with the original AMSDOS in slot 7 (other DOS ROMs such as ParaDOS keep their own handling)
+         bool stockDos = memmap_ROM[7] != nullptr;
+         if (stockDos) {
+            FILE* a = fopen(filedialog_resolve(CPC.rom_path, "amsdos.rom").c_str(), "rb");
+            if (a) {
+               std::vector<byte> ref(16512, 0);
+               size_t rn = fread(ref.data(), 1, ref.size(), a);
+               fclose(a);
+               size_t off = (rn == 16512) ? 128 : 0;
+               stockDos = rn >= 16384 && memcmp(ref.data() + off, memmap_ROM[7], 16384) == 0;
+            }
+         }
+         if (stockDos) m4_patch_drive_switch(data);
          m4_set_rom(data);
       }
    }

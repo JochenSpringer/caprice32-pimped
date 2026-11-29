@@ -300,6 +300,15 @@ void CapriceSettings::LoadSettingsFile()
   CloseFrame();
 }
 
+// Name of the image in a drive, shortened to fit the label
+static std::string DriveInfo(const t_slot& slot)
+{
+  if (slot.file.empty()) return "(empty)";
+  std::string name = std::filesystem::path(slot.file).filename().string();
+  if (name.size() > 28) name = name.substr(0, 14) + "..." + name.substr(name.size() - 11);
+  return name;
+}
+
 void CapriceSettings::AddCommand(CWindow* parent, int x, int y, const std::string& text, const std::string& key, bool emuKey, int value)
 {
   CButton* button = AddButton(parent, x, y, 118, 16, text);
@@ -312,7 +321,7 @@ void CapriceSettings::AddCommand(CWindow* parent, int x, int y, const std::strin
 void CapriceSettings::BuildCommands(CGroupBox* page)
 {
   const int W = 200, H = 286;
-  const int dy = 21;
+  const int dy = 20;
   // ---- Files ----
   CGroupBox* files = AddGroup(page, 4, 2, W, H, "Disks, tapes, snapshots");
   int y = 2;
@@ -321,7 +330,8 @@ void CapriceSettings::BuildCommands(CGroupBox* page)
   AddCommand(files, 8, y, "Save disk A...", "", false, GCMD_SAVE_A); y += dy;
   AddCommand(files, 8, y, "Save disk B...", "", false, GCMD_SAVE_B); y += dy;
   AddCommand(files, 8, y, "Next disk in zip", "S+F5", true, CAP32_NEXTDISKA); y += dy;
-  y += 6;
+  AddLabel(files, 8, y, "A: " + DriveInfo(CPC.driveA)); y += 15;
+  AddLabel(files, 8, y, "B: " + DriveInfo(CPC.driveB)); y += 17;
   AddCommand(files, 8, y, "Insert tape...", "", false, GCMD_LOAD_TAPE); y += dy;
   AddCommand(files, 8, y, "Play tape", "F4", true, CAP32_TAPEPLAY); y += dy;
   y += 6;
