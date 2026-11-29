@@ -143,6 +143,9 @@ namespace wGui
         CEditBox* m_pSysBasic = nullptr;        // BASIC (upper ROM 0) file
         int m_baseModel = 2;                    // CPC model behind the entry "Customized"
         bool m_bSync = false;
+        bool m_prevM4 = false;
+        std::string m_prevRom6, m_prevM4Rom;
+        void SyncM4Slot();
         void SyncModelRoms(const CMessageClient* source);
         void SetSystemRomDefaults(int model);
         static std::string SystemRomDefault(int model, int part);

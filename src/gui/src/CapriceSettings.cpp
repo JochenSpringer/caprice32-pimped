@@ -225,6 +225,11 @@ CapriceSettings::CapriceSettings(const CRect& WindowRect, CWindow* pParent, CFon
   m_sGroupName = ""; m_sPageName = kPageNames[4]; BuildInput(m_pages[4]);
   m_sGroupName = ""; m_sPageName = kPageNames[5]; BuildOther(m_pages[5]);
   m_sGroupName = ""; m_sPageName = kPageNames[6]; BuildCommands(m_pages[6]);
+  // The M4 board owns ROM slot 6 while it is enabled
+  if (Checked(m_m4)) m_pRomButtons[6]->SetWindowText(m_pM4Rom->GetWindowText());
+  m_prevM4 = Checked(m_m4);
+  m_prevRom6 = m_pRomButtons[6]->GetWindowText();
+  m_prevM4Rom = m_pM4Rom->GetWindowText();
   SelectPage(0);
 
   const int by = PAGE_Y + PAGE_H + 8;
@@ -785,6 +790,7 @@ void CapriceSettings::ApplyToCPC()
   CPC.rom_file[1].clear();
   for (size_t i = 2; i < m_pRomButtons.size(); ++i) {
     CPC.rom_file[i] = NormalizeRomName(m_pRomButtons[i]->GetWindowText());
+    if (i == 6 && Checked(m_m4)) CPC.rom_file[i].clear(); // the M4 board supplies slot 6
   }
   {
     const std::string lower = m_pSysLower->GetWindowText(), basic = m_pSysBasic->GetWindowText();
@@ -881,9 +887,30 @@ bool CapriceSettings::RunCommand(const CMessageClient* source)
   return false;
 }
 
+// M4 board and ROM slot 6: enabled M4 puts its ROM into slot 6; another ROM in slot 6 disables the M4
+void CapriceSettings::SyncM4Slot()
+{
+  if (!m_m4.box || !m_pM4Rom || m_pRomButtons.size() < 7) return;
+  CEditBox* slot6 = m_pRomButtons[6];
+  const bool m4 = Checked(m_m4);
+  const std::string rom6 = slot6->GetWindowText(), m4rom = m_pM4Rom->GetWindowText();
+  if (m4 != m_prevM4) {
+    if (m4) slot6->SetWindowText(m4rom);
+    else if (rom6 == m_prevM4Rom) slot6->SetWindowText("");
+  } else if (rom6 != m_prevRom6) {
+    if (m4 && rom6 != m4rom) m_m4.box->SetCheckBoxState(CCheckBox::UNCHECKED);
+  } else if (m4rom != m_prevM4Rom && m4) {
+    slot6->SetWindowText(m4rom);
+  }
+  m_prevM4 = Checked(m_m4);
+  m_prevRom6 = slot6->GetWindowText();
+  m_prevM4Rom = m4rom;
+}
+
 bool CapriceSettings::HandleMessage(CMessage* pMessage)
 {
   bool bHandled = false;
+  SyncM4Slot();
   if (pMessage) {
     switch (pMessage->MessageType()) {
       case CMessage::CTRL_SINGLELCLICK:
@@ -908,7 +935,7 @@ bool CapriceSettings::HandleMessage(CMessage* pMessage)
               bHandled = true;
             } else if (source == m_pRomDisableAll || source == m_pRomDisableMost) {
               for (size_t i = 0; i < m_pRomButtons.size(); ++i) {
-                if (i >= 2 && (source == m_pRomDisableAll || i != 7)) {
+                if (i >= 2 && !(i == 6 && Checked(m_m4)) && (source == m_pRomDisableAll || i != 7)) {
                   m_pRomButtons[i]->SetWindowText("");
                 }
               }
