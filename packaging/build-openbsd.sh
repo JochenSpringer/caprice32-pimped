@@ -13,7 +13,7 @@ NAME="caprice32-pimped-${VERSION}-openbsd-$(uname -m)"
 JOBS="$(sysctl -n hw.ncpuonline 2>/dev/null || echo 2)"
 
 for t in gmake sdl2-config pkg-config; do
-  command -v "$t" >/dev/null 2>&1 || { echo "Fehlt: $t  (pkg_add gmake sdl2 freetype libpng)" >&2; exit 1; }
+  command -v "$t" >/dev/null 2>&1 || { echo "Fehlt: $t  (pkg_add gmake sdl2 freetype png)" >&2; exit 1; }
 done
 
 rm -rf "$OUT"
@@ -21,6 +21,14 @@ mkdir -p "$OUT"
 
 echo "==> Kompilieren"
 export PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:/usr/X11R6/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+if ! pkg-config --exists libpng 2>/dev/null; then
+  # OpenBSD liefert libpng im Basissystem; ohne .pc-Datei eine eigene anlegen
+  PCDIR="$OUT/pc"; mkdir -p "$PCDIR"
+  INC="$(dirname "$(find /usr/include /usr/X11R6/include /usr/local/include -name png.h 2>/dev/null | head -n1)")"
+  LIBDIR="$(dirname "$(find /usr/lib /usr/X11R6/lib /usr/local/lib -name 'libpng*.so*' 2>/dev/null | head -n1)")"
+  printf 'Name: libpng\nDescription: libpng\nVersion: 1.6\nLibs: -L%s -lpng -lz\nCflags: -I%s\n' "$LIBDIR" "$INC" > "$PCDIR/libpng.pc"
+  PKG_CONFIG_PATH="$PCDIR:$PKG_CONFIG_PATH"; export PKG_CONFIG_PATH
+fi
 gmake -C "$ROOT" -j"$JOBS" WITHOUT_GL=1 CXX=c++ CC=cc \
   CFLAGS="-I/usr/local/include -I/usr/X11R6/include" \
   LDFLAGS="-L/usr/local/lib -L/usr/X11R6/lib" cap32
