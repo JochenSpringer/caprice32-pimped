@@ -16,6 +16,7 @@
    Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 */
 
+#include <cmath>
 #include <algorithm>
 #include <iostream>
 #include <sstream>
@@ -2318,6 +2319,23 @@ static void applySettingsChanges(const t_CPC& old)
    SDL_SetRelativeMouseMode(SDL_bool(false));
 }
 
+// The font of the operating system for the settings window; Vera Sans (resources) when none is found
+static std::string settings_font_file()
+{
+   static const char* candidates[] = {
+      "C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/tahoma.ttf", "C:/Windows/Fonts/arial.ttf",
+      "/System/Library/Fonts/Supplemental/Arial.ttf", "/Library/Fonts/Arial.ttf", "/System/Library/Fonts/Helvetica.ttc",
+      "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
+      "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+      "/usr/local/share/fonts/dejavu/DejaVuSans.ttf", "/usr/X11R6/lib/X11/fonts/TTF/DejaVuSans.ttf",
+   };
+   for (const char* c : candidates) {
+      FILE* f = fopen(c, "rb");
+      if (f) { fclose(f); return c; }
+   }
+   return CPC.resources_path + "/vera_sans.ttf";
+}
+
 // Settings window (WinAPE-style pages) in its own SDL window
 void showSettings()
 {
@@ -2343,16 +2361,17 @@ void showSettings()
       if (pr) SDL_DestroyRenderer(pr);
       if (probe) SDL_DestroyWindow(probe);
    }
-   int sscale = 1;
+   // Window size in window units is about the same on every screen (roughly 1000 x 660): the scale follows the
+   // DPI factor and is rounded to quarters, the window is rendered in real pixels so that text stays sharp.
+   double sscale = std::round(1.6 * dpiFactor * 4.0) / 4.0;
+   if (sscale < 1.0) sscale = 1.0;
    SDL_Rect usable;
    if (SDL_GetDisplayUsableBounds(0, &usable) == 0) {
       const double uw = usable.w * dpiFactor, uh = usable.h * dpiFactor;
-      for (int sc = 2; sc <= 3; ++sc) {
-         if (uh >= SETTINGS_HEIGHT * sc + 40 && uw >= SETTINGS_WIDTH * sc + 20) sscale = sc;
-      }
+      while (sscale > 1.0 && (uh < SETTINGS_HEIGHT * sscale + 40 || uw < SETTINGS_WIDTH * sscale + 20)) sscale -= 0.25;
    }
    g_settingsScale = sscale;
-   const int pw = SETTINGS_WIDTH * sscale, ph = SETTINGS_HEIGHT * sscale;   // pixels
+   const int pw = static_cast<int>(std::lround(SETTINGS_WIDTH * sscale)), ph = static_cast<int>(std::lround(SETTINGS_HEIGHT * sscale));   // pixels
    const int lw = static_cast<int>(pw / dpiFactor + 0.5), lh = static_cast<int>(ph / dpiFactor + 0.5);   // window units
    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
    SDL_Window* window = SDL_CreateWindow("Caprice32 - Settings", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, lw, lh, SDL_WINDOW_SHOWN | SDL_WINDOW_ALLOW_HIGHDPI);
@@ -2365,7 +2384,7 @@ void showSettings()
       try {
          CapriceGui capriceGui(window, /*bInMainView=*/false, 1);
          capriceGui.Init();
-         capriceGui.SetDefaultFontEngine(capriceGui.GetFontEngine(CPC.resources_path + "/vera_sans.ttf", static_cast<unsigned char>(10 * sscale)));
+         capriceGui.SetDefaultFontEngine(capriceGui.GetFontEngine(settings_font_file(), static_cast<unsigned char>(std::lround(10 * sscale))));
          wGui::CapriceSettingsView view(capriceGui, surface, renderer, texture, wGui::CRect(0, 0, pw, ph));
          view.Frame()->SelectPage(g_settingsPage);
          capriceGui.Exec();

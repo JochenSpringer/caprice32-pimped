@@ -25,7 +25,7 @@
 
 constexpr int SETTINGS_WIDTH = 640;   // logical size, multiplied by g_settingsScale
 constexpr int SETTINGS_HEIGHT = 424;
-extern int g_settingsScale;          // 1 or 2: the whole window (geometry and font) is built at this scale
+extern double g_settingsScale;       // the whole window (geometry and font) is built at this scale (e.g. 1.5, 2)
 
 namespace wGui
 {

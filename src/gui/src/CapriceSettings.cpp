@@ -1,6 +1,7 @@
 // 'Settings' window for Caprice32: the pages and settings of the WinAPE setup dialog.
 // See CapriceSettings.h.
 
+#include <cmath>
 #include <algorithm>
 #include <filesystem>
 #include <string>
@@ -21,7 +22,7 @@
 // CPC emulation properties, defined in cap32.h:
 extern t_CPC CPC;
 
-int g_settingsScale = 1;
+double g_settingsScale = 1.0;
 
 namespace wGui {
 
@@ -35,7 +36,7 @@ constexpr int PAGE_X = 5;
 constexpr int PAGE_Y = 32;
 constexpr int PAGE_W = SETTINGS_WIDTH - 10;
 constexpr int PAGE_H = 318;
-inline int S(int v) { return v * g_settingsScale; }
+inline int S(int v) { return static_cast<int>(std::lround(v * g_settingsScale)); }
 
 const char* const kPageNames[] = { "General", "Display", "Sound", "Memory", "Input", "Other", "Commands" };
 
