@@ -39,8 +39,19 @@ extern video_plugin* vid_plugin;
 namespace wGui
 {
 
+std::vector<std::string> g_droppedFiles;
+
 bool CApplication::HandleSDLEvent(SDL_Event event)
 {
+  if (event.type == SDL_DROPFILE) {
+    if (event.drop.file) {
+      g_droppedFiles.push_back(event.drop.file);
+      SDL_free(event.drop.file);
+    }
+    MessageServer()->QueueMessage(new CMessage(CMessage::CTRL_VALUECHANGE, nullptr, this));   // wakes up the view that takes the files
+    MessageServer()->QueueMessage(new CMessage(CMessage::APP_PAINT, nullptr, this));
+    return true;
+  }
   auto windowId = SDL_GetWindowID(m_pSDLWindow);
   bool forMe = m_Focused;
   switch (event.type) {

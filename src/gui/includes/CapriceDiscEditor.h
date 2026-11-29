@@ -6,7 +6,10 @@
 #include <vector>
 #include "wg_button.h"
 #include "wg_checkbox.h"
+#include "wg_dropdown.h"
 #include "wg_editbox.h"
+#include "wg_groupbox.h"
+#include "wg_navigationbar.h"
 #include "wg_frame.h"
 #include "wg_label.h"
 #include "wg_listbox.h"
@@ -15,7 +18,7 @@
 #include "dsk_fs.h"
 
 constexpr int DISCED_WIDTH = 520;    // logical size, multiplied by g_settingsScale
-constexpr int DISCED_HEIGHT = 330;
+constexpr int DISCED_HEIGHT = 372;
 extern double g_settingsScale;
 
 namespace wGui
@@ -37,6 +40,16 @@ namespace wGui
         void DoRename();
         void DoSave();
         void ShowError(const std::string& text);
+        bool ImportPath(const std::string& path);
+        void SelectPage(unsigned int index);
+        // sector editor
+        t_sector* CurrentSector();
+        void FillTracks();
+        void FillSectors();
+        void ShowSector();
+        void SelectSectorRelative(int delta);
+        void ApplyRow();
+        static std::string HexRow(const uint8_t* data, unsigned offset, unsigned total);
         static std::string Row(const DskEntry& e);
 
         t_drive* m_drive;
@@ -51,6 +64,15 @@ namespace wGui
         CEditBox* m_pName = nullptr;
         CButton *m_pExport = nullptr, *m_pExportAll = nullptr, *m_pImport = nullptr, *m_pDelete = nullptr,
                 *m_pRename = nullptr, *m_pSave = nullptr, *m_pClose = nullptr;
+        CNavigationBar* m_pNav = nullptr;
+        CGroupBox *m_pPageFs = nullptr, *m_pPageSec = nullptr;
+        CDropDown *m_pTrack = nullptr, *m_pSide = nullptr, *m_pSector = nullptr;
+        CListBox* m_pHex = nullptr;
+        CLabel* m_pSecInfo = nullptr;
+        CEditBox* m_pRowEdit = nullptr;
+        CButton *m_pApply = nullptr, *m_pPrev = nullptr, *m_pNext = nullptr;
+        int m_secTrack = -1, m_secSide = -1, m_secIndex = -1, m_prevRow = -1;
+        bool m_secBusy = false;
         bool m_prevSystem = false;
         int m_prevSel = -2;
         CapriceDiscEditor(const CapriceDiscEditor&) = delete;

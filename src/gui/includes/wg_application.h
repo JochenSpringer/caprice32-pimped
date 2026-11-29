@@ -26,6 +26,8 @@
 #define _WG_APPLICATION_H_
 
 #include "SDL.h"
+#include <vector>
+#include <string>
 #include <list>
 #include <string>
 #include <map>
@@ -48,6 +50,9 @@ const int DEFAULT_BPP = 32;
 //! CApplication is a singleton (only one instance of it should ever exist)
 //! This handles all global level stuff like initializing SDL and creating a MessageServer
 //! CApplication also takes care of turning SDL events into wGui messages
+
+// files dropped onto a window of the application (SDL_DROPFILE), collected for the view to take
+extern std::vector<std::string> g_droppedFiles;
 
 class CApplication : public CMessageClient
 {

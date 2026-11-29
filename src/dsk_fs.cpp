@@ -64,7 +64,7 @@ std::string DskFs::formatName() const
 {
    if (!valid_) return "unknown format";
    std::string f = reserved_ == 0 ? "DATA" : (reserved_ == 2 ? "SYSTEM" : "IBM");
-   return f + " (" + (d_->sides > 1 ? "DS " : "SS ") + std::to_string(d_->tracks) + ")";
+   return f + " (" + (d_->sides > 0 ? "DS " : "SS ") + std::to_string(d_->tracks) + ")";
 }
 
 uint8_t* DskFs::sectorPtr(int logical, bool write) const
